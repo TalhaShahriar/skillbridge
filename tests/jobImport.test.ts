@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildMatcher } from "@/server/services/skillMatcher";
 import {
+  detectCsvColumnMapping,
   generateExternalId,
   inferExperienceLevel,
   inferWorkMode,
@@ -179,5 +180,42 @@ describe("jobImport row mapping and filtering", () => {
       });
       expect(res.status).toBe("ok");
     }
+  });
+
+  it("auto-detects CSV headers for asaniczka, bdjobs-2026, bdjobs-2025, and fallback", () => {
+    const asaniczka = detectCsvColumnMapping({
+      job_title: "Backend Engineer",
+      company: "Acme",
+      job_location: "Remote",
+      job_summary: "Node.js and PostgreSQL",
+      job_skills: "Node.js, PostgreSQL",
+      "job level": "Associate",
+    });
+    expect(asaniczka.title).toBe("job_title");
+    expect(asaniczka.description).toBe("job_summary");
+    expect(asaniczka.skills).toBe("job_skills");
+
+    const bd2026 = detectCsvColumnMapping({
+      position: "Software Engineer",
+      skills: "React; TypeScript",
+      company_name: "Dhaka Tech",
+      workplace: "Work at office",
+    });
+    expect(bd2026.title).toBe("position");
+    expect(bd2026.workMode).toBe("workplace");
+
+    const bd2025 = detectCsvColumnMapping({
+      "Job Title": "Web Developer",
+      "Job Description": "HTML, CSS, PHP",
+      Company: "PRAN Group",
+    });
+    expect(bd2025.title).toBe("Job Title");
+    expect(bd2025.description).toBe("Job Description");
+
+    const fallback = detectCsvColumnMapping(
+      { title: "Data Analyst", description: "SQL and Python" },
+      { title: "title", description: "description" }
+    );
+    expect(fallback.title).toBe("title");
   });
 });

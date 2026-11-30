@@ -29,6 +29,70 @@ export const ImportColumnMappingSchema = z.object({
 
 export type ImportColumnMapping = z.infer<typeof ImportColumnMappingSchema>;
 
+export function detectCsvColumnMapping(
+  sampleRow: Record<string, unknown>,
+  fallbackConfig?: ImportColumnMapping
+): ImportColumnMapping {
+  if ("job_title" in sampleRow && "job_summary" in sampleRow) {
+    return {
+      title: "job_title",
+      company: "company",
+      location: "job_location",
+      description: "job_summary",
+      skills: "job_skills",
+      level: "job level" in sampleRow ? "job level" : "job_level",
+      postedAt: "first_seen",
+      sourceUrl: "job_link",
+    };
+  }
+  if ("position" in sampleRow && "skills" in sampleRow) {
+    return {
+      title: "position",
+      company: "company_name",
+      location: "job_locations",
+      description: "skills",
+      skills: "skills",
+      workMode: "workplace",
+      level: "experience",
+      postedAt: "posted_date",
+      sourceUrl: "job_url",
+    };
+  }
+  if ("Job Title" in sampleRow && "Job Description" in sampleRow) {
+    return {
+      title: "Job Title",
+      company: "Company",
+      location: "Location",
+      description: "Job Description",
+      level: "Experience",
+      postedAt: "Deadline",
+      sourceUrl: "Job Link",
+    };
+  }
+  if (
+    fallbackConfig &&
+    fallbackConfig.title in sampleRow &&
+    fallbackConfig.description in sampleRow
+  ) {
+    return fallbackConfig;
+  }
+  return {
+    title: "title",
+    company: "company",
+    location: "location",
+    description: "description",
+    skills: "skills",
+    salaryMin: "salaryMin",
+    salaryMax: "salaryMax",
+    salaryCurrency: "salaryCurrency",
+    workMode: "workMode",
+    level: "level",
+    postedAt: "postedAt",
+    sourceUrl: "sourceUrl",
+    externalId: "externalId",
+  };
+}
+
 export interface PreparedJob {
   title: string;
   company: string | null;

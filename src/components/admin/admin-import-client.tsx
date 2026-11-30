@@ -106,8 +106,9 @@ export function AdminImportClient() {
           <CardHeader>
             <CardTitle>Upload CSV (max 4 MB)</CardTitle>
             <CardDescription>
-              Parses in memory using <code>data/seed/import-config.json</code>.
-              For larger Kaggle CSVs, use the CLI:{" "}
+              Auto-detects LinkedIn (<code>arshkon</code> /{" "}
+              <code>asaniczka</code>), <code>bdjobs.com</code>, and standard CSV
+              headers. For larger files, use the CLI:{" "}
               <code>npm run import:jobs -- --file data/raw/jobs.csv</code>.
             </CardDescription>
           </CardHeader>

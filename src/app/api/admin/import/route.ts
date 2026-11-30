@@ -8,6 +8,7 @@ import { revalidateDashboardCache } from "@/server/cache/dashboard";
 import { apiErrorResponse } from "@/server/lib/api-error";
 import { AdminServiceError } from "@/server/services/admin";
 import {
+  detectCsvColumnMapping,
   ImportColumnMappingSchema,
   importJobs,
 } from "@/server/services/jobImport";
@@ -77,9 +78,13 @@ export async function POST(request: Request) {
         process.cwd(),
         "data/seed/import-config.json"
       );
-      const config = ImportColumnMappingSchema.parse(
+      const fallbackConfig = ImportColumnMappingSchema.parse(
         JSON.parse(fs.readFileSync(configPath, "utf8"))
       );
+      const config =
+        rows.length > 0
+          ? detectCsvColumnMapping(rows[0], fallbackConfig)
+          : fallbackConfig;
 
       const summary = await importJobs(rows, {
         source,

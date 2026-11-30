@@ -32,13 +32,20 @@ Built for **CSE479 Web Programming** (tech and data jobs only, English UI).
 
 SkillBridge separates **Bangladesh (`BD`)** and **Global (`GLOBAL`)** postings using the `Job.market` field (`MarketRegion` enum) so local and international trends do not get mixed up.
 
-| Market | Source ID | Origin & Timeframe | What Was Imported |
+### Active Datasets in Database (2025–2026)
+
+| Market | Source ID | Dataset & Origin | Notes & Imported Count |
 | --- | --- | --- | --- |
-| `BD` | `bdjobs-2026` | `bdjobs.com` CSE/IT postings (Sept 2026), from [Bangladesh-CSE-IT-Job-Market-Analysis](https://github.com/Ahnaf-Shahadat-Taseen/Bangladesh-CSE-IT-Job-Market-Analysis) (`bd_cse_job_market_last3months.csv`) | 132 tech/data postings (out of 337 total) |
-| `BD` | `bdjobs-2025` | `bdjobs.com` 2025 postings (`data/raw/archive/job_dataset.csv`) | 82 tech/data postings (non-tech rows filtered out) |
-| `BD` | `manual-bd` | Manually curated Bangladesh postings (`data/seed/bd-jobs.json`) | Optional seed file |
-| `GLOBAL` | `global-tech-2026` | 2026 global tech/ML/SWE postings (`data/raw/jobs.json`) | 953 tech/data postings (out of 1,020 total) |
-| `GLOBAL` | `sample` | Fictional sample postings (`data/seed/sample-jobs.json`) | 60 jobs (fallback/testing only) |
+| `BD` | `bdjobs-2026` | [Bangladesh-CSE-IT-Job-Market-Analysis](https://github.com/Ahnaf-Shahadat-Taseen/Bangladesh-CSE-IT-Job-Market-Analysis) (`bd_cse_job_market_last3months.csv`, sourced from `bdjobs.com` public API, Sept 2026) | Uses structured `skills`, `experience`, `workplace`, and `salary` fields (no full description column). **132** tech/data postings imported (out of 337). |
+| `BD` | `bdjobs-2025` | [Job Circular Dataset for CSE Roles](https://www.kaggle.com/datasets/avishek14/job-circular-dataset-for-cse-roles) by `avishek14` (`job_dataset.csv`, scraped from `bdjobs.com`) | Tech/CSE circulars with `Job Description` / requirements. **82** tech/data postings imported (non-tech rows filtered out). |
+| `BD` | `manual-bd` | Curated Bangladesh postings (`data/seed/bd-jobs.json`) | Optional manual seed file. |
+| `GLOBAL` | `global-tech-2026` | [Tech Jobs Dataset 2026](https://huggingface.co/datasets/Sundaydream/tech-jobs-dataset-2026) (`Sundaydream/tech-jobs-dataset-2026`, `jobs.json`) | 1,020 global tech/ML/SWE postings with `workplace_type` and `employment_type` (academic/research use). **953** tech/data postings imported. |
+| `GLOBAL` | `sample` | Fictional sample postings (`data/seed/sample-jobs.json`) | 60 jobs (fallback/testing only). |
+
+### Additional Raw Datasets Supported (`data/raw/`)
+
+- [LinkedIn Job Postings (2023–2024)](https://www.kaggle.com/datasets/arshkon/linkedin-job-postings) (`arshkon/linkedin-job-postings`, `postings.csv`) — 124k+ real LinkedIn postings; previously used as the initial 1,000-row baseline before switching to 2025–2026 data.
+- [LinkedIn Software Engineering Jobs](https://www.kaggle.com/datasets/asaniczka/software-engineer-job-postings-linkedin) (9,380 rows) & [Data Analyst Job Postings](https://www.kaggle.com/datasets/asaniczka/data-analyst-job-postings) (12,894 rows) by `asaniczka` — identical 11-column schema (`job_title` .. `job_summary`, `job_skills`). Note: `job_skills` in `asaniczka` datasets is LLM-extracted, so SkillBridge runs its own word-boundary `skillMatcher` on the text.
 
 Non-tech postings are skipped during import unless they match a specialized tech/data role or contain at least 3 recognized tech skills.
 
