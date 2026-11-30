@@ -1,150 +1,137 @@
 # SkillBridge
 
-**SkillBridge** is a full-stack web application built for university students and fresh graduates to see which technical and data skills employers ask for—and how their own skills compare.
+SkillBridge is a web application for university students and fresh graduates to explore what technical and data skills employers ask for, compare their current skills against target roles, and find matching jobs.
 
-> **CSE479 Web Programming Group Project** · Tech & Data Jobs Only · English UI & Assistant
+Built for **CSE479 Web Programming** (tech and data jobs only, English UI).
 
----
+## What It Does
 
-## Key Features
+### Public Pages
+- **Market Dashboard (`/dashboard`)**: Charts for top in-demand skills, jobs by role, work mode split, experience level split, and top skills by category. Includes a role filter and market tabs:
+  - **All Markets** (combined)
+  - **Bangladesh (BD)**
+  - **Global**
+  - **Compare BD vs Global** (side-by-side top skills and work mode split)
+- **Job Browser (`/jobs`, `/jobs/[id]`)**: Search by title, company, description, or skill, with filters for market (`BD` / `Global`), role, work mode, and experience level. Each job shows its market badge, extracted skills, and original source label.
 
-### Public (Guest)
-- **Market Dashboard (`/dashboard`)**: Interactive Recharts visualizations (Top 15 In-Demand Skills, Jobs by Role, Work Mode & Experience Level splits, Top Skills by Category) with **Market Tabs (`All Markets` | `Bangladesh (BD)` | `Global` | `Compare BD vs Global`)**, role filtering, and explicit per-market dataset attribution.
-- **Job Browser (`/jobs`, `/jobs/[id]`)**: Shareable URL-synced search (title, company, description, or skill) with filters for **Market (`Bangladesh (BD)` / `Global`)**, role, work mode, and experience level, plus market badges and source labels.
+### Student Features (Google Sign-In)
+- **Profile & Skills (`/profile`)**: Set target role, experience level, education, interests, and skills (`Beginner`, `Intermediate`, `Advanced`) with alias-aware autocomplete.
+- **CV Auto-Fill (`/profile`)**: Upload a PDF or DOCX (max 2 MB) to extract skills and education into a review screen. Emails, phone numbers (including `+880` / `01X`), personal URLs, and addresses are stripped before sending text to Gemini. Files and raw text are not stored.
+- **Skill Gap (`/skill-gap`)**: Calculates weighted readiness percentage (`0–100%`), matched skills, and missing skills grouped by priority (`Core`, `Important`, `Nice-to-have`) alongside job demand percentages.
+- **Recommendations (`/recommendations`)**: Ranks jobs by weighted skill match for your target role, with `All Markets`, `Bangladesh (BD)`, and `Global` filters.
+- **Assistant (`/assistant`)**: Natural-language chat backed by Gemini JSON actions (add/remove skills, update target role, search jobs, check skill gap/recommendations) with Zod validation, rate limiting, and confirmation prompts before destructive actions.
 
-### Student (Google Sign-In via Supabase Auth)
-- **Profile & Skills (`/profile`)**: Manage target role, experience level, education entries, interests, and skills (with `Beginner` / `Intermediate` / `Advanced` levels) using alias-aware autocomplete.
-- **Privacy-First CV Auto-Fill (`/profile`)**: Upload a PDF or DOCX (≤ 2 MB). Emails, phone numbers (including Bangladeshi `+880`/`01X` formats), personal URLs, and addresses are stripped before sending text to Gemini. Nothing is stored—files and text are discarded after you review and confirm.
-- **Skill Gap Analysis (`/skill-gap`)**: Weighted readiness percentage (`0–100%`), green matched skills, and missing skills sorted by importance (`Core`, `Important`, `Nice-to-have`) with job demand percentages.
-- **Job Recommendations (`/recommendations`)**: Jobs ranked by weighted skill overlap against your profile and target role, with **All Markets / Bangladesh (BD) / Global** filtering.
-- **SkillBridge Assistant (`/assistant`)**: Natural-English chat backed by Gemini JSON actions (add/remove skills, set target role, search jobs, view skill gap/recommendations) with strict Zod validation, rate limits, and confirmation tokens for destructive actions.
+### Admin Panel (`/admin`)
+- **Overview (`/admin`)**: User, student, blocked account, job, and 24-hour assistant usage counts.
+- **Users (`/admin/users`)**: Search users, block/unblock accounts, and promote/demote roles.
+- **Jobs (`/admin/jobs`)**: Override auto-classified job roles and re-tag jobs.
+- **Roles & Weights (`/admin/roles`)**: Edit skill importance weights (`1`, `2`, `3`) per role.
+- **Import (`/admin/import`)**: Upload CSVs (max 4 MB) with a `Global` or `Bangladesh (BD)` market tag, or load the sample dataset.
 
-### Admin (`/admin`)
-- **Overview (`/admin`)**: User, student, blocked, job, and 24h assistant call counts.
-- **Users (`/admin/users`)**: Search, block/unblock (with confirmation), and promote/demote roles (with self-protection and last-admin guards).
-- **Jobs (`/admin/jobs`)**: Override job role classifications (`roleOverridden = true`) and re-tag all jobs.
-- **Roles & Weights (`/admin/roles`)**: Edit `Core (3)` / `Important (2)` / `Nice-to-have (1)` skill weights per role.
-- **Import (`/admin/import`)**: Upload CSVs (≤ 4 MB) or import the 60-job sample dataset; large datasets use the streaming CLI.
+## Dataset Sources
 
----
+SkillBridge separates **Bangladesh (`BD`)** and **Global (`GLOBAL`)** postings using the `Job.market` field (`MarketRegion` enum) so local and international trends do not get mixed up.
+
+| Market | Source ID | Origin & Timeframe | What Was Imported |
+| --- | --- | --- | --- |
+| `BD` | `bdjobs-2026` | `bdjobs.com` CSE/IT postings (Sept 2026), from [Bangladesh-CSE-IT-Job-Market-Analysis](https://github.com/Ahnaf-Shahadat-Taseen/Bangladesh-CSE-IT-Job-Market-Analysis) (`bd_cse_job_market_last3months.csv`) | 132 tech/data postings (out of 337 total) |
+| `BD` | `bdjobs-2025` | `bdjobs.com` 2025 postings (`data/raw/archive/job_dataset.csv`) | 82 tech/data postings (non-tech rows filtered out) |
+| `BD` | `manual-bd` | Manually curated Bangladesh postings (`data/seed/bd-jobs.json`) | Optional seed file |
+| `GLOBAL` | `global-tech-2026` | 2026 global tech/ML/SWE postings (`data/raw/jobs.json`) | 953 tech/data postings (out of 1,020 total) |
+| `GLOBAL` | `sample` | Fictional sample postings (`data/seed/sample-jobs.json`) | 60 jobs (fallback/testing only) |
+
+Non-tech postings are skipped during import unless they match a specialized tech/data role or contain at least 3 recognized tech skills.
 
 ## Tech Stack
 
-- **Framework**: Next.js 16 (App Router, TypeScript, `src/` directory)
+- **Framework**: Next.js 16 (App Router, TypeScript, `src/`)
 - **UI**: Tailwind CSS v4, shadcn/ui (`@base-ui/react`), Recharts, Lucide Icons, Sonner
-- **Database & ORM**: Supabase Postgres + Prisma 6 (`DATABASE_URL` pooled runtime, `DIRECT_URL` direct/session migrations)
+- **Database**: Supabase Postgres with Prisma 6 (`DATABASE_URL` pooled runtime, `DIRECT_URL` direct migrations)
 - **Auth**: Supabase Auth with Google OAuth (`@supabase/ssr`)
-- **AI**: Google Gemini (`@google/genai`, JSON output mode only; no ML training, embeddings, or Python)
-- **Validation & Testing**: Zod, Vitest (`tests/*.test.ts`)
-- **Deployment**: Vercel
+- **AI**: Google Gemini (`@google/genai`, strict JSON output)
+- **Validation & Tests**: Zod, Vitest (`tests/*.test.ts`)
 
----
+## How It Works
 
-## Architecture & Scoring Logic
-
-- **Service Isolation**: Business logic lives in plain TypeScript modules under `src/server/services/*` (no Next.js imports) so it is unit-testable.
-- **Thin API Routes**: Route handlers in `src/app/api/**` follow `auth check → Zod parse → service call → JSON`.
-- **Skill Extraction (`skillMatcher.ts`)**: Case-insensitive, word-boundary matching across 185+ curated skills and 411 aliases, handling special tokens (`C++`, `C#`, `.NET`, `Node.js`, `CI/CD`, `scikit-learn`), longest-match overlap resolution, and strict context rules for ambiguous terms (`R`, `C`, `Go`, `Spring`, `Excel`, etc.).
-- **Role Classification (`roleClassifier.ts`)**: Priority-ordered title keyword matching across 10 roles (9 specialized tech/data tracks + `Other` fallback + Admin override).
-- **Readiness %**: `sum(weights of required skills the student has) / sum(weights of required skills) × 100`
-- **Job Match %**: `sum(weights of job skills the student has) / sum(weights of job skills) × 100` *(using target role `RoleSkill` weights, defaulting to `1`)*.
-
----
+- **Service Layer**: Business logic lives in plain TypeScript modules in `src/server/services/*` without Next.js imports, keeping it testable with Vitest.
+- **API Routes**: Route handlers in `src/app/api/**` check auth, parse input with Zod, call a service, and return JSON.
+- **Skill Extraction (`src/server/services/skillMatcher.ts`)**: Word-boundary matching over curated skills and aliases in `data/seed/skills.json`, with handling for tokens like `C++`, `C#`, `.NET`, `Node.js`, `CI/CD`, and `scikit-learn`, plus context rules for short/ambiguous names (`R`, `C`, `Go`, `Spring`, `Excel`).
+- **Role Classification (`src/server/services/roleClassifier.ts`)**: Title keyword matching across 9 tech/data roles plus an `Other` fallback (overridable by admins).
+- **Scoring (`src/server/services/analysis.ts`)**:
+  - `Readiness % = sum(weights of required role skills user has) / sum(weights of all required role skills) * 100`
+  - `Job Match % = sum(weights of job skills user has) / sum(weights of all job skills) * 100` (using the target role's skill weights, defaulting to `1`)
 
 ## Project Structure
 
 ```text
-├── data/
-│   ├── raw/                  # Local CSV/JSON datasets (gitignored except .gitkeep)
-│   └── seed/                 # Curated skills.json, roles.json, sample-jobs.json, bd-jobs.json, import-config.json
-├── prisma/
-│   ├── migrations/           # Prisma migrations
-│   ├── schema.prisma         # Database schema
-│   └── seed.ts               # Idempotent seed script
-├── scripts/
-│   ├── import-jobs.ts        # Streaming CSV / JSON job importer CLI
-│   └── run-assistant-evals.ts# 30-prompt Gemini assistant evaluation runner
-├── src/
-│   ├── app/                  # App Router pages & API route handlers
-│   ├── components/           # UI components (shadcn/ui, dashboard charts, profile, admin, assistant)
-│   ├── lib/                  # Env validation, formatting, Supabase browser/server clients
-│   ├── proxy.ts              # Next.js 16 proxy for session refresh & route protection
-│   └── server/               # db singleton, auth guards, Zod schemas, cache, pure services
-└── tests/                    # Vitest unit test suites & assistant-prompts.md
+data/
+  raw/                  # Raw CSV/JSON datasets (gitignored)
+  seed/                 # skills.json, roles.json, sample-jobs.json, bd-jobs.json, import-config.json
+prisma/
+  migrations/           # Prisma migrations
+  schema.prisma         # Database schema
+  seed.ts               # Seeds skills, aliases, roles, and role weights
+scripts/
+  import-jobs.ts        # CLI importer for BD, Global, CSV, and sample datasets
+  run-assistant-evals.ts# Assistant evaluation script
+src/
+  app/                  # Next.js App Router pages and API routes
+  components/           # UI components
+  lib/                  # Env config, formatting helpers, Supabase clients
+  proxy.ts              # Session refresh and route protection
+  server/               # Prisma client, auth helpers, Zod schemas, cache, services
+tests/                  # Vitest unit tests
 ```
-
----
 
 ## Local Setup
 
-1. **Install dependencies**:
+1. Install dependencies:
    ```bash
    npm install
    ```
 
-2. **Configure environment variables**:
-   Copy `.env.example` to `.env` and fill in your values:
+2. Create `.env` from `.env.example` and set:
    - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
-   - `DATABASE_URL` (pooled, port `6543` with `?pgbouncer=true`) and `DIRECT_URL` (direct/session, port `5432`)
-   - `GEMINI_API_KEY`, `GEMINI_MODEL` (e.g. `gemini-3.5-flash-lite`), `ASSISTANT_SECRET`
-   - `FIRST_ADMIN_EMAIL` (your Google email for automatic initial Admin promotion)
+   - `DATABASE_URL` (pooled, port `6543` with `?pgbouncer=true`) and `DIRECT_URL` (direct, port `5432`)
+   - `GEMINI_API_KEY`, `GEMINI_MODEL`, `ASSISTANT_SECRET`
+   - `FIRST_ADMIN_EMAIL` (auto-promoted to Admin on first login)
    - `DATASET_NAME`, `DATASET_URL`
 
-3. **Run migrations and seed curated skills & roles**:
+3. Run migrations and seed skills/roles:
    ```bash
-   npx prisma migrate dev --name init
+   npx prisma migrate deploy
    npm run db:seed
    ```
 
-4. **Import job postings** (2025–2026 BD & Global datasets, or sample fallback):
-   - **Bangladesh 2026 (`bdjobs.com` CSE/IT)**:
-     ```bash
-     npm run import:jobs -- --bd-2026
-     ```
-   - **Bangladesh 2025 (`bdjobs.com`, filtered to tech/IT)**:
-     ```bash
-     npm run import:jobs -- --bd-2025
-     ```
-   - **Global 2026 Tech/ML/SWE**:
-     ```bash
-     npm run import:jobs -- --global-2026
-     ```
-   - **Manual Bangladesh postings**:
-     Add entries to `data/seed/bd-jobs.json` and run:
-     ```bash
-     npm run import:jobs -- --bd
-     ```
-   - **Custom CSV or sample fallback**:
-     ```bash
-     npm run import:jobs -- --file data/raw/jobs.csv --source "kaggle:<dataset-name>" --market GLOBAL --limit 1000
-     npm run import:jobs -- --sample
-     ```
+4. Import job datasets (requires raw files in `data/raw/` or use `--sample`):
+   ```bash
+   npm run import:jobs -- --bd-2026
+   npm run import:jobs -- --bd-2025
+   npm run import:jobs -- --global-2026
+   ```
+   Other options:
+   ```bash
+   npm run import:jobs -- --bd
+   npm run import:jobs -- --sample
+   npm run import:jobs -- --file data/raw/jobs.csv --source "kaggle:name" --market GLOBAL --limit 1000
+   ```
 
-5. **Start the dev server**:
+5. Start the dev server:
    ```bash
    npm run dev
    ```
-   Open [http://localhost:3000](http://localhost:3000).
 
----
+## Scripts
 
-## Commands
-
-| Command | Description |
+| Command | Purpose |
 | --- | --- |
-| `npm run dev` | Start Next.js development server |
+| `npm run dev` | Start Next.js dev server |
 | `npm run build` | Build production bundle |
 | `npm run start` | Start production server |
 | `npm run lint` | Run ESLint |
 | `npx tsc --noEmit` | Run TypeScript typecheck |
 | `npm test` | Run Vitest unit tests |
-| `npm run db:migrate` | Run `prisma migrate dev` |
-| `npm run db:deploy` | Run `prisma migrate deploy` |
-| `npm run db:seed` | Seed skills, aliases, roles, and role weights |
-| `npm run import:jobs` | Run job import CLI (`--bd-2026`, `--bd-2025`, `--global-2026`, `--file`, `--sample`, `--bd`, `--retag`) |
-
----
-
-## Data Transparency
-
-SkillBridge separates **Bangladesh (`BD`)** and **Global (`GLOBAL`)** datasets (`Job.market`) and never presents global or sample datasets as live Bangladesh market data. Every dashboard view and job listing explicitly displays its market, dataset source, and posting count.
+| `npm run db:migrate` | Create/apply Prisma dev migration |
+| `npm run db:deploy` | Apply pending migrations |
+| `npm run db:seed` | Seed skills, aliases, roles, and weights |
+| `npm run import:jobs` | Import or re-tag jobs (`--bd-2026`, `--bd-2025`, `--global-2026`, `--bd`, `--sample`, `--file`, `--retag`) |
