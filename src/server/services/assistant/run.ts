@@ -20,6 +20,7 @@ import {
   type ValidatedAssistantAction,
 } from "@/server/services/assistant/actions";
 import { listJobs } from "@/server/services/jobs";
+import { redactPII } from "@/server/services/cv";
 import {
   addSkills,
   removeSkills,
@@ -54,8 +55,12 @@ interface ConfirmPayload {
 }
 
 export function getConfirmSecret(): string {
+  const envSecret = process.env.ASSISTANT_SECRET?.trim();
+  if (process.env.NODE_ENV === "production" && !envSecret) {
+    throw new Error("ASSISTANT_SECRET is required in production");
+  }
   const secret =
-    process.env.ASSISTANT_SECRET?.trim() ||
+    envSecret ||
     process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
     "skillbridge-dev-confirm-secret";
   return crypto.createHash("sha256").update(secret).digest("hex");
@@ -147,7 +152,7 @@ ALLOWED ACTIONS:
 - add_skills: { "skills": [{ "name": string, "level"?: "BEGINNER" | "INTERMEDIATE" | "ADVANCED" }] }
 - remove_skills: { "skills": [string] }
 - set_target_role: { "role": string }
-- search_jobs: { "query"?: string, "role"?: string, "workMode"?: "ONSITE" | "REMOTE" | "HYBRID" }
+- search_jobs: { "query"?: string, "role"?: string, "workMode"?: "ONSITE" | "REMOTE" | "HYBRID", "market"?: "BD" | "GLOBAL" }
 - show_skill_gap: {}
 - show_recommendations: { "limit"?: number }
 - answer: { "text": string }
@@ -176,7 +181,7 @@ async function logAssistantCall(
   await db.assistantLog.create({
     data: {
       userId,
-      input: input.slice(0, MAX_MESSAGE_LENGTH),
+      input: redactPII(input).slice(0, MAX_MESSAGE_LENGTH),
       action,
       status,
     },
@@ -197,7 +202,19 @@ async function executeValidatedAction(
           level: s.level ?? "BEGINNER",
         }))
       );
-      return { reply: validated.reply, data: result };
+      const addedNames = result.added.map((s) => s.name);
+      const parts: string[] = [];
+      if (addedNames.length > 0) {
+        parts.push(
+          `Added ${addedNames.length} skill${addedNames.length === 1 ? "" : "s"} (${addedNames.join(", ")}).`
+        );
+      } else {
+        parts.push("No skills were added to your profile.");
+      }
+      if (result.unrecognized.length > 0) {
+        parts.push(`Not recognized: ${result.unrecognized.join(", ")}.`);
+      }
+      return { reply: parts.join(" "), data: result };
     }
 
     case "remove_skills": {
@@ -216,8 +233,16 @@ async function executeValidatedAction(
         matchedIds.length > 0
           ? await removeSkills(user.id, matchedIds)
           : { removedCount: 0 };
+      const parts: string[] = [
+        removed.removedCount > 0
+          ? `Removed ${removed.removedCount} skill${removed.removedCount === 1 ? "" : "s"} from your profile.`
+          : "No matching skills were removed from your profile.",
+      ];
+      if (unrecognized.length > 0) {
+        parts.push(`Not recognized: ${unrecognized.join(", ")}.`);
+      }
       return {
-        reply: validated.reply,
+        reply: parts.join(" "),
         data: { ...removed, unrecognized },
       };
     }
@@ -230,12 +255,22 @@ async function executeValidatedAction(
       if (!matchedRole) {
         return {
           status: "rejected",
-          reply: `Unknown role "${validated.args.role}". Valid roles: ${roles.map((r) => r.name).join(", ")}.`,
+          reply: `Unknown role "${validated.args.role}". Valid roles: ${roles.filter((r) => r.slug !== "other").map((r) => r.name).join(", ")}.`,
+          data: null,
+        };
+      }
+      if (matchedRole.slug === "other") {
+        return {
+          status: "rejected",
+          reply: 'Cannot set "Other" as a target role.',
           data: null,
         };
       }
       const profile = await setTargetRole(user.id, matchedRole.id);
-      return { reply: validated.reply, data: { profile, role: matchedRole } };
+      return {
+        reply: `Target role updated to ${matchedRole.name}.`,
+        data: { profile, role: matchedRole },
+      };
     }
 
     case "search_jobs": {
@@ -252,6 +287,7 @@ async function executeValidatedAction(
         q: validated.args.query,
         roleId,
         workMode: validated.args.workMode,
+        market: validated.args.market,
         page: 1,
         pageSize: 10,
       });
@@ -295,7 +331,10 @@ async function executeValidatedAction(
       const updated = await updateAdminUser(user.id, target.id, {
         blocked: validated.action === "block_user",
       });
-      return { reply: validated.reply, data: { user: updated } };
+      return {
+        reply: `${validated.action === "block_user" ? "Blocked" : "Unblocked"} ${updated.email}.`,
+        data: { user: updated },
+      };
     }
   }
 }

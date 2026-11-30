@@ -71,6 +71,26 @@ export const JobsQuerySchema = z.object({
 });
 export type JobsQueryInput = z.infer<typeof JobsQuerySchema>;
 
+/** Parse each jobs query param independently so one invalid param does not drop valid filters. */
+export function parseJobsQueryResilient(
+  raw: Record<string, unknown>
+): JobsQueryInput {
+  const shape = JobsQuerySchema.shape;
+  const pick = <T extends z.ZodTypeAny>(schema: T, val: unknown) => {
+    const res = schema.safeParse(val);
+    return res.success ? res.data : undefined;
+  };
+  return {
+    q: pick(shape.q, raw.q),
+    roleId: pick(shape.roleId, raw.roleId),
+    market: pick(shape.market, raw.market),
+    workMode: pick(shape.workMode, raw.workMode),
+    level: pick(shape.level, raw.level),
+    page: pick(shape.page, raw.page) ?? 1,
+    pageSize: pick(shape.pageSize, raw.pageSize) ?? 20,
+  };
+}
+
 export const AdminUserPatchSchema = z
   .object({
     blocked: z.boolean().optional(),

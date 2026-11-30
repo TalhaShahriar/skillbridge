@@ -1,7 +1,15 @@
 import type { MarketRegion } from "@prisma/client";
+import { FICTIONAL_SOURCES, getSourceMeta } from "@/lib/format";
 import { db } from "@/server/db";
 
 export type DashboardMarket = "ALL" | "BD" | "GLOBAL";
+
+export interface DashboardSourceItem {
+  source: string;
+  label: string;
+  count: number;
+  fictional: boolean;
+}
 
 export interface TopSkillItem {
   skillId: string;
@@ -60,6 +68,7 @@ export interface DashboardData {
   levelSplit: SplitItem[];
   topSkillsByCategory: CategoryTopSkills[];
   roles: { id: string; name: string; slug: string }[];
+  sources: DashboardSourceItem[];
   compare: MarketCompareData;
 }
 
@@ -102,6 +111,7 @@ export async function getDashboardData(
       levelSplit: [],
       topSkillsByCategory: [],
       roles: [],
+      sources: [],
       compare: {
         bdCount: 0,
         globalCount: 0,
@@ -113,8 +123,14 @@ export async function getDashboardData(
     };
   }
 
-  const marketFilter: { market?: MarketRegion } =
-    market === "BD" || market === "GLOBAL" ? { market } : {};
+  const nonFictionalWhere =
+    FICTIONAL_SOURCES.length > 0
+      ? { source: { notIn: FICTIONAL_SOURCES } }
+      : {};
+  const marketFilter: { market?: MarketRegion; source?: { notIn: string[] } } = {
+    ...nonFictionalWhere,
+    ...(market === "BD" || market === "GLOBAL" ? { market } : {}),
+  };
   const scopeWhere = {
     ...marketFilter,
     ...(roleId ? { roleId } : {}),
@@ -140,9 +156,9 @@ export async function getDashboardData(
     bdWorkModeGroups,
     globalWorkModeGroups,
   ] = await Promise.all([
-    db.job.count(),
-    db.job.count({ where: { market: "BD" } }),
-    db.job.count({ where: { market: "GLOBAL" } }),
+    db.job.count({ where: nonFictionalWhere }),
+    db.job.count({ where: { ...nonFictionalWhere, market: "BD" } }),
+    db.job.count({ where: { ...nonFictionalWhere, market: "GLOBAL" } }),
     db.skill.count(),
     db.jobRole.findMany({
       select: { id: true, name: true, slug: true },
@@ -172,37 +188,57 @@ export async function getDashboardData(
     }),
     db.jobSkill.groupBy({
       by: ["skillId"],
-      where: Object.keys(scopeWhere).length > 0 ? { job: scopeWhere } : undefined,
+      where: { job: scopeWhere },
       _count: { skillId: true },
       orderBy: { _count: { skillId: "desc" } },
     }),
     db.job.count({
-      where: Object.keys(scopeWhere).length > 0 ? scopeWhere : undefined,
+      where: scopeWhere,
     }),
-    db.job.count({ where: { market: "BD", ...(roleId ? { roleId } : {}) } }),
-    db.job.count({ where: { market: "GLOBAL", ...(roleId ? { roleId } : {}) } }),
+    db.job.count({
+      where: { ...nonFictionalWhere, market: "BD", ...(roleId ? { roleId } : {}) },
+    }),
+    db.job.count({
+      where: {
+        ...nonFictionalWhere,
+        market: "GLOBAL",
+        ...(roleId ? { roleId } : {}),
+      },
+    }),
     db.jobSkill.groupBy({
       by: ["skillId"],
-      where: { job: { market: "BD", ...(roleId ? { roleId } : {}) } },
+      where: {
+        job: { ...nonFictionalWhere, market: "BD", ...(roleId ? { roleId } : {}) },
+      },
       _count: { skillId: true },
       orderBy: { _count: { skillId: "desc" } },
       take: 12,
     }),
     db.jobSkill.groupBy({
       by: ["skillId"],
-      where: { job: { market: "GLOBAL", ...(roleId ? { roleId } : {}) } },
+      where: {
+        job: {
+          ...nonFictionalWhere,
+          market: "GLOBAL",
+          ...(roleId ? { roleId } : {}),
+        },
+      },
       _count: { skillId: true },
       orderBy: { _count: { skillId: "desc" } },
       take: 12,
     }),
     db.job.groupBy({
       by: ["workMode"],
-      where: { market: "BD", ...(roleId ? { roleId } : {}) },
+      where: { ...nonFictionalWhere, market: "BD", ...(roleId ? { roleId } : {}) },
       _count: { id: true },
     }),
     db.job.groupBy({
       by: ["workMode"],
-      where: { market: "GLOBAL", ...(roleId ? { roleId } : {}) },
+      where: {
+        ...nonFictionalWhere,
+        market: "GLOBAL",
+        ...(roleId ? { roleId } : {}),
+      },
       _count: { id: true },
     }),
   ]);
@@ -210,15 +246,24 @@ export async function getDashboardData(
   let manualBdJobs = 0;
   let sampleJobs = 0;
   let datasetJobs = 0;
+  const sources: DashboardSourceItem[] = [];
   for (const g of sourceGroups) {
+    const meta = getSourceMeta(g.source);
+    sources.push({
+      source: g.source,
+      label: meta.label,
+      count: g._count.id,
+      fictional: meta.fictional,
+    });
     if (g.source === "manual-bd") {
       manualBdJobs += g._count.id;
-    } else if (g.source === "sample") {
+    } else if (meta.fictional) {
       sampleJobs += g._count.id;
     } else {
       datasetJobs += g._count.id;
     }
   }
+  sources.sort((a, b) => b.count - a.count);
 
   const roleById = new Map(rolesList.map((r) => [r.id, r]));
   const selectedRole = roleId ? roleById.get(roleId) ?? null : null;
@@ -321,6 +366,7 @@ export async function getDashboardData(
     levelSplit,
     topSkillsByCategory,
     roles: rolesList,
+    sources,
     compare: {
       bdCount: bdScopeCount,
       globalCount: globalScopeCount,

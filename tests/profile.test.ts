@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   AddSkillsInputSchema,
   UpdateProfileSchema,
@@ -6,8 +6,19 @@ import {
 } from "@/server/schemas";
 import {
   parseEducationJson,
+  ProfileServiceError,
   resolveSkillAdditions,
+  updateProfile,
 } from "@/server/services/profile";
+import { db } from "@/server/db";
+
+vi.mock("@/server/db", () => ({
+  db: {
+    jobRole: {
+      findUnique: vi.fn(),
+    },
+  },
+}));
 
 describe("profile schemas and helpers", () => {
   it("validates UpdateProfileSchema", () => {
@@ -97,5 +108,19 @@ describe("profile schemas and helpers", () => {
         { degree: "BSc", institution: "ABC Univ", year: "2026" },
       ])
     ).toEqual([{ degree: "BSc", institution: "ABC Univ", year: "2026" }]);
+  });
+
+  it('rejects setting the "other" role as targetRoleId with 400', async () => {
+    vi.mocked(db.jobRole.findUnique).mockResolvedValueOnce({
+      id: "role_other",
+      slug: "other",
+    } as never);
+
+    await expect(
+      updateProfile("user_1", { targetRoleId: "role_other" })
+    ).rejects.toMatchObject({
+      name: ProfileServiceError.name,
+      status: 400,
+    });
   });
 });

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { db } from "@/server/db";
-import { JobsQuerySchema } from "@/server/schemas";
+import { parseJobsQueryResilient } from "@/server/schemas";
 import { listJobs } from "@/server/services/jobs";
 import { JobsBrowserClient } from "@/components/jobs/jobs-browser-client";
 
@@ -15,7 +15,7 @@ function firstParam(val: string | string[] | undefined): string | undefined {
 
 async function JobsContent({ searchParams }: JobsPageProps) {
   const raw = await searchParams;
-  const parsed = JobsQuerySchema.safeParse({
+  const filters = parseJobsQueryResilient({
     q: firstParam(raw.q) || undefined,
     roleId: firstParam(raw.roleId) || undefined,
     market: firstParam(raw.market) || undefined,
@@ -24,10 +24,6 @@ async function JobsContent({ searchParams }: JobsPageProps) {
     page: firstParam(raw.page) || undefined,
     pageSize: firstParam(raw.pageSize) || undefined,
   });
-
-  const filters = parsed.success
-    ? parsed.data
-    : { page: 1, pageSize: 20 };
 
   const [jobsData, roles] = await Promise.all([
     listJobs(filters),

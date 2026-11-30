@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockGetUser, mockUserCount, mockUserUpsert } = vi.hoisted(() => ({
-  mockGetUser: vi.fn(),
-  mockUserCount: vi.fn(),
-  mockUserUpsert: vi.fn(),
-}));
+const { mockGetUser, mockUserCount, mockUserFindUnique, mockUserCreate, mockUserUpdate } =
+  vi.hoisted(() => ({
+    mockGetUser: vi.fn(),
+    mockUserCount: vi.fn(),
+    mockUserFindUnique: vi.fn(),
+    mockUserCreate: vi.fn(),
+    mockUserUpdate: vi.fn(),
+  }));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -18,7 +21,9 @@ vi.mock("@/server/db", () => ({
   db: {
     user: {
       count: mockUserCount,
-      upsert: mockUserUpsert,
+      findUnique: mockUserFindUnique,
+      create: mockUserCreate,
+      update: mockUserUpdate,
     },
   },
 }));
@@ -56,10 +61,12 @@ describe("API access control (signed-out, blocked, student, admin)", () => {
       data: { user: { id: "auth_1", email: "blocked@example.com", user_metadata: {} } },
       error: null,
     });
-    mockUserUpsert.mockResolvedValue({
+    mockUserFindUnique.mockResolvedValue({
       id: "u_blocked",
       authId: "auth_1",
       email: "blocked@example.com",
+      name: null,
+      avatarUrl: null,
       role: "STUDENT",
       blocked: true,
     });
@@ -79,10 +86,12 @@ describe("API access control (signed-out, blocked, student, admin)", () => {
       data: { user: { id: "auth_2", email: "student@example.com", user_metadata: {} } },
       error: null,
     });
-    mockUserUpsert.mockResolvedValue({
+    mockUserFindUnique.mockResolvedValue({
       id: "u_student",
       authId: "auth_2",
       email: "student@example.com",
+      name: null,
+      avatarUrl: null,
       role: "STUDENT",
       blocked: false,
     });
@@ -104,10 +113,12 @@ describe("API access control (signed-out, blocked, student, admin)", () => {
       data: { user: { id: "auth_3", email: "admin@example.com", user_metadata: {} } },
       error: null,
     });
-    mockUserUpsert.mockResolvedValue({
+    mockUserFindUnique.mockResolvedValue({
       id: "u_admin",
       authId: "auth_3",
       email: "admin@example.com",
+      name: null,
+      avatarUrl: null,
       role: "ADMIN",
       blocked: false,
     });

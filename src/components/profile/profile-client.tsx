@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { CvAutofillDialog } from "@/components/profile/cv-autofill-dialog";
+import {
+  type CvApplyResult,
+  CvAutofillDialog,
+} from "@/components/profile/cv-autofill-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +26,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  EXPERIENCE_LABELS,
+  labelsToSelectItems,
+  SKILL_LEVEL_LABELS,
+} from "@/lib/format";
 import type {
   EducationItem,
   ExperienceLevelInput,
@@ -63,19 +70,8 @@ interface SkillSearchResult {
   category: string;
 }
 
-const EXPERIENCE_LABELS: Record<ExperienceLevelInput, string> = {
-  INTERN: "Intern",
-  ENTRY: "Entry / Junior",
-  MID: "Mid-level",
-  SENIOR: "Senior / Lead",
-  UNKNOWN: "Not specified",
-};
-
-const SKILL_LEVEL_LABELS: Record<SkillLevelInput, string> = {
-  BEGINNER: "Beginner",
-  INTERMEDIATE: "Intermediate",
-  ADVANCED: "Advanced",
-};
+const EXPERIENCE_ITEMS = labelsToSelectItems(EXPERIENCE_LABELS);
+const SKILL_LEVEL_ITEMS = labelsToSelectItems(SKILL_LEVEL_LABELS);
 
 export function ProfileClient({
   user,
@@ -88,7 +84,6 @@ export function ProfileClient({
   initialSkills: UserSkillItemProp[];
   roles: RoleOptionProp[];
 }) {
-  const router = useRouter();
   const [education, setEducation] = useState<EducationItem[]>(
     initialProfile.education
   );
@@ -97,19 +92,33 @@ export function ProfileClient({
   const [interests, setInterests] = useState<string[]>(
     initialProfile.interests
   );
+  const [savedSnapshot, setSavedSnapshot] = useState({
+    education: initialProfile.education,
+    experienceLevel: initialProfile.experienceLevel ?? ("UNKNOWN" as ExperienceLevelInput),
+    interests: initialProfile.interests,
+  });
   const [interestInput, setInterestInput] = useState("");
   const [targetRoleId, setTargetRoleId] = useState<string>(
     initialProfile.targetRoleId ?? "none"
   );
+  const [savingRole, setSavingRole] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [skills, setSkills] = useState<UserSkillItemProp[]>(initialSkills);
   const [skillQuery, setSkillQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SkillSearchResult[]>([]);
   const [searchingSkills, setSearchingSkills] = useState(false);
+  const [searchSettled, setSearchSettled] = useState(false);
   const [newSkillLevel, setNewSkillLevel] =
     useState<SkillLevelInput>("BEGINNER");
   const [addingSkillId, setAddingSkillId] = useState<string | null>(null);
+
+  const hasUnsavedChanges = useMemo(
+    () =>
+      JSON.stringify({ education, experienceLevel, interests }) !==
+      JSON.stringify(savedSnapshot),
+    [education, experienceLevel, interests, savedSnapshot]
+  );
 
   useEffect(() => {
     const trimmed = skillQuery.trim();
@@ -129,9 +138,11 @@ export function ProfileClient({
         if (!res.ok) throw new Error("Failed to search skills");
         const data = (await res.json()) as { skills: SkillSearchResult[] };
         setSearchResults(data.skills);
+        setSearchSettled(true);
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
           setSearchResults([]);
+          setSearchSettled(true);
         }
       } finally {
         setSearchingSkills(false);
@@ -180,12 +191,57 @@ export function ProfileClient({
         throw new Error(body.error ?? "Failed to save profile");
       }
       setEducation(cleanedEducation);
+      setSavedSnapshot({
+        education: cleanedEducation,
+        experienceLevel,
+        interests,
+      });
       toast.success("Profile saved");
     } catch (err) {
       toast.error((err as Error).message || "Failed to save profile");
     } finally {
       setSavingProfile(false);
     }
+  }
+
+  async function handleTargetRoleChange(nextRoleId: string) {
+    const prevRoleId = targetRoleId;
+    setTargetRoleId(nextRoleId);
+    setSavingRole(true);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targetRoleId: nextRoleId === "none" ? null : nextRoleId,
+        }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? "Failed to update target role");
+      }
+      toast.success(
+        nextRoleId === "none" ? "Target role cleared" : "Target role updated"
+      );
+    } catch (err) {
+      setTargetRoleId(prevRoleId);
+      toast.error((err as Error).message || "Failed to update target role");
+    } finally {
+      setSavingRole(false);
+    }
+  }
+
+  function handleCvApplied(result: CvApplyResult) {
+    const nextExp = result.profile.experienceLevel ?? "UNKNOWN";
+    setEducation(result.profile.education);
+    setExperienceLevel(nextExp);
+    setInterests(result.profile.interests);
+    setSavedSnapshot({
+      education: result.profile.education,
+      experienceLevel: nextExp,
+      interests: result.profile.interests,
+    });
+    setSkills(result.skills);
   }
 
   function handleAddEducationRow() {
@@ -231,7 +287,10 @@ export function ProfileClient({
         }),
       });
       if (!res.ok) throw new Error("Failed to add skill");
-      const data = (await res.json()) as { added: UserSkillItemProp[] };
+      const data = (await res.json()) as {
+        added: UserSkillItemProp[];
+        unrecognized?: string[];
+      };
       if (data.added.length > 0) {
         setSkills((prev) => {
           const filtered = prev.filter(
@@ -240,9 +299,14 @@ export function ProfileClient({
           return [...filtered, ...data.added];
         });
         toast.success(`Added ${candidate.name}`);
+      } else if (data.unrecognized && data.unrecognized.length > 0) {
+        toast.error(`Skill not recognized: ${data.unrecognized.join(", ")}`);
+      } else {
+        toast.info(`${candidate.name} could not be added`);
       }
       setSkillQuery("");
       setSearchResults([]);
+      setSearchSettled(false);
     } catch (err) {
       toast.error((err as Error).message || "Failed to add skill");
     } finally {
@@ -318,7 +382,8 @@ export function ProfileClient({
             currentExperienceLevel={experienceLevel}
             currentInterests={interests}
             currentSkillNames={skills.map((s) => s.name)}
-            onApplied={() => router.refresh()}
+            disabled={hasUnsavedChanges}
+            onApplied={handleCvApplied}
           />
         </CardHeader>
 
@@ -328,18 +393,27 @@ export function ProfileClient({
               <Label htmlFor="target-role">Target Role</Label>
               <Select
                 value={targetRoleId}
-                onValueChange={(val) => setTargetRoleId(val ?? "none")}
+                disabled={savingRole}
+                items={[
+                  { value: "none", label: "No target role selected" },
+                  ...roles
+                    .filter((r) => r.slug !== "other")
+                    .map((r) => ({ value: r.id, label: r.name })),
+                ]}
+                onValueChange={(val) => handleTargetRoleChange(val ?? "none")}
               >
                 <SelectTrigger id="target-role" className="w-full">
                   <SelectValue placeholder="Select target role" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">No target role selected</SelectItem>
-                  {roles.map((role) => (
-                    <SelectItem key={role.id} value={role.id}>
-                      {role.name}
-                    </SelectItem>
-                  ))}
+                  {roles
+                    .filter((r) => r.slug !== "other")
+                    .map((role) => (
+                      <SelectItem key={role.id} value={role.id}>
+                        {role.name}
+                      </SelectItem>
+                    ))}
                 </SelectContent>
               </Select>
             </div>
@@ -348,6 +422,7 @@ export function ProfileClient({
               <Label htmlFor="experience-level">Experience Level</Label>
               <Select
                 value={experienceLevel}
+                items={EXPERIENCE_ITEMS}
                 onValueChange={(val) =>
                   setExperienceLevel((val as ExperienceLevelInput) ?? "UNKNOWN")
                 }
@@ -481,7 +556,12 @@ export function ProfileClient({
             )}
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex items-center justify-end gap-3">
+            {hasUnsavedChanges && (
+              <span className="text-xs text-amber-600 dark:text-amber-400">
+                You have unsaved changes
+              </span>
+            )}
             <Button
               type="button"
               onClick={handleSaveProfile}
@@ -513,15 +593,22 @@ export function ProfileClient({
                   if (!nextVal.trim()) {
                     setSearchResults([]);
                     setSearchingSkills(false);
+                    setSearchSettled(false);
                   }
                 }}
               />
-              {(searchingSkills || searchResults.length > 0) && (
+              {(searchingSkills ||
+                searchResults.length > 0 ||
+                (searchSettled && skillQuery.trim().length > 0)) && (
                 <div className="mt-1 rounded-md border bg-popover p-1 shadow-sm">
                   {searchingSkills ? (
                     <div className="space-y-1 p-2">
                       <Skeleton className="h-6 w-full" />
                       <Skeleton className="h-6 w-3/4" />
+                    </div>
+                  ) : searchResults.length === 0 ? (
+                    <div className="px-2.5 py-2 text-sm text-muted-foreground">
+                      No skills found
                     </div>
                   ) : (
                     searchResults.map((item) => {
@@ -553,6 +640,7 @@ export function ProfileClient({
 
             <Select
               value={newSkillLevel}
+              items={SKILL_LEVEL_ITEMS}
               onValueChange={(val) =>
                 setNewSkillLevel((val as SkillLevelInput) ?? "BEGINNER")
               }
@@ -593,6 +681,7 @@ export function ProfileClient({
                         <span className="font-medium">{skill.name}</span>
                         <Select
                           value={skill.level}
+                          items={SKILL_LEVEL_ITEMS}
                           onValueChange={(val) =>
                             handleUpdateSkillLevel(
                               skill.skillId,

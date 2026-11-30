@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Search, X } from "lucide-react";
@@ -106,8 +106,17 @@ export function JobsBrowserClient({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const urlQ = searchParams.get("q") ?? "";
+  const prevUrlQRef = useRef(urlQ);
   const [queryInput, setQueryInput] = useState(initialFilters.q);
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (prevUrlQRef.current !== urlQ) {
+      prevUrlQRef.current = urlQ;
+      setQueryInput(urlQ);
+    }
+  }, [urlQ]);
 
   function navigate(qs: string) {
     startTransition(() => {
@@ -191,6 +200,7 @@ export function JobsBrowserClient({
 
         <Select
           value={initialFilters.market || "all"}
+          items={MARKET_OPTIONS}
           onValueChange={(val) => updateFilter("market", val ?? "all")}
         >
           <SelectTrigger className="w-full" aria-label="Market">
@@ -207,6 +217,10 @@ export function JobsBrowserClient({
 
         <Select
           value={initialFilters.roleId || "all"}
+          items={[
+            { value: "all", label: "All roles" },
+            ...roles.map((r) => ({ value: r.id, label: r.name })),
+          ]}
           onValueChange={(val) => updateFilter("roleId", val ?? "all")}
         >
           <SelectTrigger className="w-full" aria-label="Role">
@@ -224,6 +238,7 @@ export function JobsBrowserClient({
 
         <Select
           value={initialFilters.workMode || "all"}
+          items={WORK_MODE_OPTIONS}
           onValueChange={(val) => updateFilter("workMode", val ?? "all")}
         >
           <SelectTrigger className="w-full" aria-label="Work mode">
@@ -240,6 +255,7 @@ export function JobsBrowserClient({
 
         <Select
           value={initialFilters.level || "all"}
+          items={LEVEL_OPTIONS}
           onValueChange={(val) => updateFilter("level", val ?? "all")}
         >
           <SelectTrigger className="w-full" aria-label="Experience level">
@@ -346,7 +362,7 @@ export function JobsBrowserClient({
                   </CardDescription>
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  {formatJobSourceLabel(job.source, datasetName)}
+                  {formatJobSourceLabel(job.source)}
                 </span>
               </CardHeader>
 

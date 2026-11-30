@@ -88,6 +88,7 @@ import {
   GeminiUnavailableError,
 } from "@/server/lib/gemini";
 import {
+  getConfirmSecret,
   runAssistant,
   signConfirmToken,
   verifyConfirmToken,
@@ -142,6 +143,8 @@ describe("runAssistant", () => {
     const res = await runAssistant(studentUser, "Add React intermediate and UnknownXYZ");
     expect(res.status).toBe("ok");
     expect(res.action).toBe("add_skills");
+    expect(res.reply).toContain("Added 1 skill (React)");
+    expect(res.reply).toContain("Not recognized: UnknownXYZ");
     expect(res.data).toEqual({
       added: [{ skillId: "sk_react", name: "React", level: "INTERMEDIATE" }],
       unrecognized: ["UnknownXYZ"],
@@ -273,5 +276,61 @@ describe("runAssistant", () => {
     expect(res.status).toBe("rejected");
     expect(res.reply).toContain("Rate limit exceeded");
     expect(mockGenerateJson).not.toHaveBeenCalled();
+  });
+
+  it("reports removedCount: 0 honestly when no matching skills are removed", async () => {
+    mockGenerateJson.mockResolvedValue({
+      action: "remove_skills",
+      args: { skills: ["UnknownTool"] },
+      reply: "Removed UnknownTool!",
+    });
+
+    const pending = await runAssistant(studentUser, "Remove UnknownTool");
+    const { confirmToken } = pending.data as { confirmToken: string };
+    const confirmed = await runAssistant(studentUser, "Remove UnknownTool", {
+      confirmToken,
+    });
+
+    expect(confirmed.status).toBe("ok");
+    expect(confirmed.reply).toContain("No matching skills were removed");
+    expect(confirmed.reply).toContain("Not recognized: UnknownTool");
+  });
+
+  it("passes market filter to listJobs in search_jobs", async () => {
+    mockGenerateJson.mockResolvedValue({
+      action: "search_jobs",
+      args: { query: "backend", market: "BD", workMode: "REMOTE" },
+      reply: "Searching BD remote backend jobs.",
+    });
+    mockListJobs.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 10 });
+
+    const res = await runAssistant(studentUser, "show remote BD backend jobs");
+    expect(res.status).toBe("ok");
+    expect(mockListJobs).toHaveBeenCalledWith(
+      expect.objectContaining({
+        q: "backend",
+        market: "BD",
+        workMode: "REMOTE",
+      })
+    );
+  });
+
+  it("throws from getConfirmSecret in production when ASSISTANT_SECRET is missing", () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevSecret = process.env.ASSISTANT_SECRET;
+    try {
+      (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+      delete process.env.ASSISTANT_SECRET;
+      expect(() => getConfirmSecret()).toThrow(
+        "ASSISTANT_SECRET is required in production"
+      );
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = prevEnv;
+      if (prevSecret !== undefined) {
+        process.env.ASSISTANT_SECRET = prevSecret;
+      } else {
+        delete process.env.ASSISTANT_SECRET;
+      }
+    }
   });
 });

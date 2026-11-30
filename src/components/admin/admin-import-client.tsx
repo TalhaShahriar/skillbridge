@@ -25,6 +25,8 @@ interface ImportSummary {
   imported: number;
   skippedNonTech: number;
   skippedInvalid: number;
+  skippedCapped?: number;
+  truncated?: boolean;
   perRole: Record<string, number>;
 }
 
@@ -127,6 +129,10 @@ export function AdminImportClient() {
                 <Label htmlFor="csv-market">Market Region</Label>
                 <Select
                   value={market}
+                  items={[
+                    { value: "GLOBAL", label: "Global" },
+                    { value: "BD", label: "Bangladesh (BD)" },
+                  ]}
                   onValueChange={(val) =>
                     setMarket(val === "BD" ? "BD" : "GLOBAL")
                   }
@@ -189,6 +195,14 @@ export function AdminImportClient() {
               <span>Imported: {summary.imported}</span>
               <span>Skipped (non-tech): {summary.skippedNonTech}</span>
               <span>Skipped (invalid): {summary.skippedInvalid}</span>
+              {typeof summary.skippedCapped === "number" && (
+                <span>Skipped (role cap): {summary.skippedCapped}</span>
+              )}
+              {summary.truncated && (
+                <span className="text-amber-600 dark:text-amber-400">
+                  Truncated at import limit
+                </span>
+              )}
             </div>
             <pre className="overflow-x-auto rounded-lg bg-muted p-3 text-xs">
               {JSON.stringify(summary.perRole, null, 2)}

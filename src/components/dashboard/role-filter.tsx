@@ -34,6 +34,10 @@ export function RoleFilterSelect({
     <div className="w-full sm:w-64">
       <Select
         value={selectedRoleId ?? "all"}
+        items={[
+          { value: "all", label: "All roles" },
+          ...roles.map((r) => ({ value: r.id, label: r.name })),
+        ]}
         onValueChange={(val) => handleChange(val)}
       >
         <SelectTrigger className="w-full">

@@ -119,12 +119,18 @@ export async function updateProfile(userId: string, data: unknown) {
   const parsed = UpdateProfileSchema.parse(data);
 
   if (parsed.targetRoleId) {
-    const roleExists = await db.jobRole.findUnique({
+    const role = await db.jobRole.findUnique({
       where: { id: parsed.targetRoleId },
-      select: { id: true },
+      select: { id: true, slug: true },
     });
-    if (!roleExists) {
+    if (!role) {
       throw new ProfileServiceError("Target role not found", 404);
+    }
+    if (role.slug === "other") {
+      throw new ProfileServiceError(
+        'Cannot set "Other" as a target role',
+        400
+      );
     }
   }
 

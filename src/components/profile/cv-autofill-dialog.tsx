@@ -19,6 +19,7 @@ import { Progress } from "@/components/ui/progress";
 import type {
   EducationItem,
   ExperienceLevelInput,
+  SkillLevelInput,
 } from "@/server/schemas";
 import type { CvProposal } from "@/server/services/cv";
 
@@ -26,18 +27,36 @@ const MAX_CV_BYTES = 2 * 1024 * 1024;
 
 type Step = "upload" | "parsing" | "review";
 
+export interface CvApplyResult {
+  profile: {
+    education: EducationItem[];
+    experienceLevel: ExperienceLevelInput | null;
+    interests: string[];
+    targetRoleId: string | null;
+  };
+  skills: {
+    skillId: string;
+    level: SkillLevelInput;
+    name: string;
+    category: string;
+  }[];
+  addedSkillCount: number;
+}
+
 export function CvAutofillDialog({
   currentEducation,
   currentExperienceLevel,
   currentInterests,
   currentSkillNames,
+  disabled,
   onApplied,
 }: {
   currentEducation: EducationItem[];
   currentExperienceLevel: ExperienceLevelInput;
   currentInterests: string[];
   currentSkillNames: string[];
-  onApplied: () => void;
+  disabled?: boolean;
+  onApplied: (result: CvApplyResult) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>("upload");
@@ -151,10 +170,11 @@ export function CvAutofillDialog({
         throw new Error(body.error ?? "Failed to apply CV details");
       }
 
+      const result = (await res.json()) as CvApplyResult;
       toast.success("Selected CV details applied to your profile");
       setOpen(false);
       resetDialog();
-      onApplied();
+      onApplied(result);
     } catch (err) {
       toast.error((err as Error).message || "Failed to apply CV details");
     } finally {
@@ -182,7 +202,16 @@ export function CvAutofillDialog({
     >
       <DialogTrigger
         render={
-          <Button type="button" variant="outline">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={disabled}
+            title={
+              disabled
+                ? "Save your profile changes before auto-filling from CV"
+                : undefined
+            }
+          >
             <Upload className="size-4" />
             Auto-fill from CV
           </Button>

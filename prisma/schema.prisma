@@ -131,6 +131,7 @@ model Job {
   salaryMax      Int?
   salaryCurrency String?
   description    String
+  rawSkills      String?
   postedAt       DateTime?
   market         MarketRegion    @default(GLOBAL)
   source         String

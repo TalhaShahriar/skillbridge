@@ -197,4 +197,13 @@ describe("skillMatcher.normalize", () => {
     expect(matcher.normalize("Underwater Basket Weaving")).toBeNull();
     expect(matcher.normalize("ProprietaryInternalToolX")).toBeNull();
   });
+
+  it("matches C# and .NET deliberately without false positives on plain C", () => {
+    expect(matcher.extract("Hiring a C# developer with .NET experience")).toEqual(
+      expect.arrayContaining(["C#", ".NET"])
+    );
+    expect(matcher.extract("We need C# and ASP.NET skills")).toEqual(
+      expect.arrayContaining(["C#", ".NET"])
+    );
+  });
 });

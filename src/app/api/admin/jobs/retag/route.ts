@@ -4,6 +4,8 @@ import { revalidateDashboardCache } from "@/server/cache/dashboard";
 import { apiErrorResponse } from "@/server/lib/api-error";
 import { retagAllJobs } from "@/server/services/jobImport";
 
+export const maxDuration = 60;
+
 export async function POST() {
   try {
     await requireAdmin();

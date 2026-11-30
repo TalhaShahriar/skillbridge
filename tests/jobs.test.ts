@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { JobsQuerySchema } from "@/server/schemas";
+import { JobsQuerySchema, parseJobsQueryResilient } from "@/server/schemas";
 import { formatJobSourceLabel } from "@/server/services/jobs";
 
 describe("jobs query schema and helpers", () => {
@@ -38,14 +38,39 @@ describe("jobs query schema and helpers", () => {
   });
 
   it("formats source labels consistently", () => {
-    expect(formatJobSourceLabel("sample", "Kaggle Tech Jobs")).toBe(
-      "Source: Kaggle Tech Jobs · sample"
+    expect(formatJobSourceLabel("sample")).toBe(
+      "Source: Sample postings (fictional demo data)"
     );
-    expect(formatJobSourceLabel("manual-bd", "Kaggle Tech Jobs")).toBe(
-      "Source: Kaggle Tech Jobs · manual-bd"
+    expect(formatJobSourceLabel("manual-bd")).toBe(
+      "Source: Curated BD postings (manual)"
     );
-    expect(formatJobSourceLabel("kaggle:tech", "Kaggle Tech Jobs")).toBe(
-      "Source: Kaggle Tech Jobs"
+    expect(formatJobSourceLabel("bdjobs-2026")).toBe(
+      "Source: bdjobs.com (2026)"
     );
+    expect(formatJobSourceLabel("kaggle:upload")).toBe(
+      "Source: Uploaded CSV (admin)"
+    );
+    expect(formatJobSourceLabel("kaggle:tech")).toBe(
+      "Source: Uploaded CSV (kaggle:tech)"
+    );
+  });
+
+  it("parseJobsQueryResilient keeps valid filters when one param is invalid", () => {
+    const parsed = parseJobsQueryResilient({
+      q: "react",
+      market: "BD",
+      workMode: "REMOTE",
+      page: "abc",
+      pageSize: "999",
+    });
+    expect(parsed).toEqual({
+      q: "react",
+      roleId: undefined,
+      market: "BD",
+      workMode: "REMOTE",
+      level: undefined,
+      page: 1,
+      pageSize: 20,
+    });
   });
 });

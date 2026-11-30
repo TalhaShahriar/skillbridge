@@ -60,28 +60,63 @@ const resolveCurrentUser = cache(async (): Promise<AuthResolution> => {
   const isFirstAdminCandidate =
     Boolean(firstAdminEmail) && email.toLowerCase() === firstAdminEmail;
 
-  let shouldPromoteToAdmin = false;
-  if (isFirstAdminCandidate) {
-    const adminCount = await db.user.count({ where: { role: "ADMIN" } });
-    shouldPromoteToAdmin = adminCount === 0;
-  }
-
-  const localUser = await db.user.upsert({
+  let localUser = await db.user.findUnique({
     where: { authId: supabaseUser.id },
-    create: {
-      authId: supabaseUser.id,
-      email,
-      name,
-      avatarUrl,
-      role: shouldPromoteToAdmin ? "ADMIN" : "STUDENT",
-    },
-    update: {
-      email,
-      name,
-      avatarUrl,
-      ...(shouldPromoteToAdmin ? { role: "ADMIN" } : {}),
-    },
   });
+
+  const checkFirstAdmin = async (): Promise<boolean> => {
+    if (!isFirstAdminCandidate) return false;
+    const adminCount = await db.user.count({ where: { role: "ADMIN" } });
+    return adminCount === 0;
+  };
+
+  if (localUser) {
+    const needsPromote =
+      localUser.role !== "ADMIN" && (await checkFirstAdmin());
+    const needsSync =
+      localUser.email !== email ||
+      localUser.name !== name ||
+      localUser.avatarUrl !== avatarUrl ||
+      needsPromote;
+
+    if (needsSync) {
+      localUser = await db.user.update({
+        where: { id: localUser.id },
+        data: {
+          email,
+          name,
+          avatarUrl,
+          ...(needsPromote ? { role: "ADMIN" } : {}),
+        },
+      });
+    }
+  } else {
+    const shouldPromoteToAdmin = await checkFirstAdmin();
+    try {
+      localUser = await db.user.create({
+        data: {
+          authId: supabaseUser.id,
+          email,
+          name,
+          avatarUrl,
+          role: shouldPromoteToAdmin ? "ADMIN" : "STUDENT",
+        },
+      });
+    } catch (err) {
+      if ((err as { code?: string })?.code !== "P2002") {
+        throw err;
+      }
+      localUser = await db.user.update({
+        where: { email },
+        data: {
+          authId: supabaseUser.id,
+          name,
+          avatarUrl,
+          ...(shouldPromoteToAdmin ? { role: "ADMIN" } : {}),
+        },
+      });
+    }
+  }
 
   if (localUser.blocked) {
     return { status: "blocked", user: localUser };
@@ -94,6 +129,10 @@ const resolveCurrentUser = cache(async (): Promise<AuthResolution> => {
  * Reads the Supabase user server-side via getUser(), upserts the local User,
  * and returns null if not signed in or if the user is blocked.
  */
+export async function getAuthResolution(): Promise<AuthResolution> {
+  return resolveCurrentUser();
+}
+
 export async function getCurrentUser(): Promise<User | null> {
   const resolved = await resolveCurrentUser();
   if (resolved.status !== "authenticated") {

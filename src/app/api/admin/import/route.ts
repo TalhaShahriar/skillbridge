@@ -1,8 +1,8 @@
-import fs from "node:fs";
-import path from "node:path";
 import { parse } from "csv-parse/sync";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import importConfig from "@/../data/seed/import-config.json";
+import sampleJobs from "@/../data/seed/sample-jobs.json";
 import { requireAdmin } from "@/server/auth";
 import { revalidateDashboardCache } from "@/server/cache/dashboard";
 import { apiErrorResponse } from "@/server/lib/api-error";
@@ -12,6 +12,8 @@ import {
   ImportColumnMappingSchema,
   importJobs,
 } from "@/server/services/jobImport";
+
+export const maxDuration = 60;
 
 const MAX_CSV_BYTES = 4 * 1024 * 1024; // 4 MB (Vercel body limit)
 
@@ -28,14 +30,7 @@ export async function POST(request: Request) {
       const body = await request.json();
       SampleBodySchema.parse(body);
 
-      const samplePath = path.resolve(
-        process.cwd(),
-        "data/seed/sample-jobs.json"
-      );
-      const rows = JSON.parse(fs.readFileSync(samplePath, "utf8")) as Record<
-        string,
-        unknown
-      >[];
+      const rows = sampleJobs as Record<string, unknown>[];
 
       const summary = await importJobs(rows, { source: "sample" });
       revalidateDashboardCache();
@@ -67,20 +62,20 @@ export async function POST(request: Request) {
       }
 
       const csvText = await file.text();
-      const rows = parse(csvText, {
-        columns: true,
-        skip_empty_lines: true,
-        trim: true,
-        relax_quotes: true,
-      }) as Record<string, unknown>[];
+      let rows: Record<string, unknown>[];
+      try {
+        rows = parse(csvText, {
+          columns: true,
+          skip_empty_lines: true,
+          trim: true,
+          relax_quotes: true,
+        }) as Record<string, unknown>[];
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Invalid CSV format";
+        throw new AdminServiceError(`CSV parse error: ${msg}`, 400);
+      }
 
-      const configPath = path.resolve(
-        process.cwd(),
-        "data/seed/import-config.json"
-      );
-      const fallbackConfig = ImportColumnMappingSchema.parse(
-        JSON.parse(fs.readFileSync(configPath, "utf8"))
-      );
+      const fallbackConfig = ImportColumnMappingSchema.parse(importConfig);
       const config =
         rows.length > 0
           ? detectCsvColumnMapping(rows[0], fallbackConfig)

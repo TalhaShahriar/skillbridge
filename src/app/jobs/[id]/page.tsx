@@ -29,7 +29,7 @@ async function JobDetailContent({ params }: JobDetailPageProps) {
     notFound();
   }
 
-  const { job, match, datasetName } = data;
+  const { job, match } = data;
   const salaryText =
     job.salaryMin || job.salaryMax
       ? `${job.salaryCurrency ?? ""} ${job.salaryMin ?? "?"} – ${job.salaryMax ?? "?"}`.trim()
@@ -46,7 +46,7 @@ async function JobDetailContent({ params }: JobDetailPageProps) {
           Back to Jobs
         </Link>
         <span className="text-xs text-muted-foreground">
-          {formatJobSourceLabel(job.source, datasetName)}
+          {formatJobSourceLabel(job.source)}
         </span>
       </div>
 

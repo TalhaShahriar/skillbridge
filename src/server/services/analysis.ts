@@ -244,12 +244,13 @@ export async function recommendJobs(
 
   const candidates = await db.job.findMany({
     where: {
+      skills: { some: {} },
       ...(roleOnly && profile?.targetRoleId
         ? { roleId: profile.targetRoleId }
         : {}),
       ...(market ? { market } : {}),
     },
-    orderBy: [{ postedAt: "desc" }, { createdAt: "desc" }],
+    orderBy: [{ postedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     take: 1000,
     select: {
       id: true,

@@ -69,7 +69,7 @@ export async function listJobs(params: ListJobsParams) {
     db.job.count({ where }),
     db.job.findMany({
       where,
-      orderBy: [{ postedAt: "desc" }, { createdAt: "desc" }],
+      orderBy: [{ postedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
       skip: (page - 1) * pageSize,
       take: pageSize,
       select: {

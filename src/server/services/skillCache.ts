@@ -23,6 +23,10 @@ const AMBIGUOUS_SKILL_NAMES = new Set([
 
 let cachedMatcherPromise: Promise<SkillMatcher> | null = null;
 
+/**
+ * Returns a cached SkillMatcher for the lifetime of this server/serverless instance.
+ * After re-seeding skills or aliases, redeploy or wait for a cold start to refresh.
+ */
 export async function getSkillMatcher(): Promise<SkillMatcher> {
   if (!cachedMatcherPromise) {
     cachedMatcherPromise = db.skill

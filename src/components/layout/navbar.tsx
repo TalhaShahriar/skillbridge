@@ -1,45 +1,36 @@
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
-import { getCurrentUser, getNavLinksForRole } from "@/server/auth";
-import { UserMenu } from "@/components/layout/user-menu";
+import { getAuthResolution, getNavLinksForRole } from "@/server/auth";
+import { NavLinks } from "@/components/layout/nav-links";
+import { BlockedSignOutButton, UserMenu } from "@/components/layout/user-menu";
 
 export async function Navbar() {
-  const user = await getCurrentUser();
+  const auth = await getAuthResolution();
+  const user = auth.status === "authenticated" ? auth.user : null;
   const links = getNavLinksForRole(user?.role ?? null);
 
   return (
     <header className="border-b bg-background">
-      <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+      <div className="mx-auto flex min-h-14 max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
+        <div className="flex items-center gap-x-6">
           <Link
             href="/"
             className="text-lg font-semibold tracking-tight text-foreground"
           >
             SkillBridge
           </Link>
-          <nav
-            aria-label="Main navigation"
-            className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground"
-          >
-            {links.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="whitespace-nowrap transition-colors hover:text-foreground"
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
+          <NavLinks links={links} />
         </div>
 
         <div className="flex items-center">
-          {user ? (
+          {auth.status === "authenticated" ? (
             <UserMenu
-              name={user.name}
-              email={user.email}
-              avatarUrl={user.avatarUrl}
+              name={auth.user.name}
+              email={auth.user.email}
+              avatarUrl={auth.user.avatarUrl}
             />
+          ) : auth.status === "blocked" ? (
+            <BlockedSignOutButton />
           ) : (
             <Link
               href="/login"

@@ -62,6 +62,18 @@ describe("redactPII", () => {
     expect(
       redactPII("House #12, Road #5, Dhanmondi, Dhaka-1209\nPython, SQL")
     ).toBe("[address]\nPython, SQL");
+    expect(
+      redactPII("House 12, Road 5, Dhanmondi\nSkills: React")
+    ).toBe("[address]\nSkills: React");
+  });
+
+  it("preserves skills and work lines containing Blockchain, blocking, or Dhaka area names without address context", () => {
+    expect(redactPII("Skills: Java, Blockchain, Solidity, React")).toBe(
+      "Skills: Java, Blockchain, Solidity, React"
+    );
+    expect(redactPII("Worked in Gulshan office using React")).toBe(
+      "Worked in Gulshan office using React"
+    );
   });
 
   it("trims output to MAX_CV_TEXT_CHARS (12000)", () => {

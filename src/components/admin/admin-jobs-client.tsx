@@ -157,6 +157,7 @@ export function AdminJobsClient({
                   <TableCell className="w-56">
                     <Select
                       value={job.roleId ?? ""}
+                      items={roles.map((r) => ({ value: r.id, label: r.name }))}
                       onValueChange={(val) => handleRoleChange(job.id, val)}
                     >
                       <SelectTrigger className="w-full">

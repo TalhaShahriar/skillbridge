@@ -23,6 +23,7 @@ export function validateUserAdminMutation(params: {
   actorUserId: string;
   targetUserId: string;
   targetCurrentRole: Role;
+  targetCurrentlyBlocked?: boolean;
   adminCount: number;
   blocked?: boolean;
   role?: Role;
@@ -31,6 +32,7 @@ export function validateUserAdminMutation(params: {
     actorUserId,
     targetUserId,
     targetCurrentRole,
+    targetCurrentlyBlocked = false,
     adminCount,
     blocked,
     role,
@@ -47,13 +49,21 @@ export function validateUserAdminMutation(params: {
 
   if (
     targetCurrentRole === "ADMIN" &&
-    role === "STUDENT" &&
+    !targetCurrentlyBlocked &&
     adminCount <= 1
   ) {
-    throw new AdminServiceError(
-      "Cannot demote the last remaining administrator",
-      400
-    );
+    if (role === "STUDENT") {
+      throw new AdminServiceError(
+        "Cannot demote the last active administrator",
+        400
+      );
+    }
+    if (blocked === true) {
+      throw new AdminServiceError(
+        "Cannot block the last active administrator",
+        400
+      );
+    }
   }
 }
 
@@ -116,7 +126,7 @@ export async function updateAdminUser(
       where: { id: targetUserId },
       select: { id: true, role: true, blocked: true },
     }),
-    db.user.count({ where: { role: "ADMIN" } }),
+    db.user.count({ where: { role: "ADMIN", blocked: false } }),
   ]);
 
   if (!target) {
@@ -127,6 +137,7 @@ export async function updateAdminUser(
     actorUserId,
     targetUserId,
     targetCurrentRole: target.role,
+    targetCurrentlyBlocked: target.blocked,
     adminCount,
     blocked: data.blocked,
     role: data.role,

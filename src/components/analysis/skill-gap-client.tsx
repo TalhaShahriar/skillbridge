@@ -90,6 +90,9 @@ export function SkillGapClient({
         <CardContent className="max-w-sm space-y-4">
           <Select
             value=""
+            items={roles
+              .filter((r) => r.slug !== "other")
+              .map((r) => ({ value: r.id, label: r.name }))}
             disabled={updatingRole}
             onValueChange={(val) =>
               handleRoleChange(typeof val === "string" ? val : null)
@@ -128,6 +131,9 @@ export function SkillGapClient({
           <div className="w-full sm:w-60">
             <Select
               value={targetRole.id}
+              items={roles
+                .filter((r) => r.slug !== "other")
+                .map((r) => ({ value: r.id, label: r.name }))}
               disabled={updatingRole}
               onValueChange={(val) => handleRoleChange(val)}
             >
@@ -240,7 +246,7 @@ export function SkillGapClient({
                       </div>
                       {demand !== undefined && (
                         <span className="text-xs text-muted-foreground">
-                          {demand}% of jobs
+                          {demand}% of {targetRole.name} postings (all markets)
                         </span>
                       )}
                     </div>

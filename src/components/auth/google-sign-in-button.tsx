@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { safeNextPath } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/client";
 
 export function GoogleSignInButton() {
@@ -18,11 +19,7 @@ export function GoogleSignInButton() {
 
     try {
       const supabase = createClient();
-      const nextParam = searchParams.get("next");
-      const safeNext =
-        nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
-          ? nextParam
-          : null;
+      const safeNext = safeNextPath(searchParams.get("next"));
 
       const redirectUrl = new URL("/auth/callback", window.location.origin);
       if (safeNext) {

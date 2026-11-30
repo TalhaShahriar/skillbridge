@@ -146,10 +146,19 @@ export function AdminRolesClient({
 
   return (
     <div className="space-y-6">
+      <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+        Note: Role-skill weights edited here are overwritten on re-seed. Edit{" "}
+        <code className="font-mono">data/seed/roles.json</code> for permanent
+        changes.
+      </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="w-full sm:w-72">
           <Select
             value={selectedRoleId}
+            items={roles.map((r) => ({
+              value: r.id,
+              label: `${r.name} (${r.skills.length})`,
+            }))}
             onValueChange={(val) => setSelectedRoleId(val ?? "")}
           >
             <SelectTrigger className="w-full">
@@ -210,6 +219,11 @@ export function AdminRolesClient({
 
             <Select
               value={String(newWeight)}
+              items={[
+                { value: "3", label: "3 — Core" },
+                { value: "2", label: "2 — Important" },
+                { value: "1", label: "1 — Nice-to-have" },
+              ]}
               onValueChange={(val) =>
                 setNewWeight((Number(val) as 1 | 2 | 3) || 2)
               }
@@ -255,6 +269,11 @@ export function AdminRolesClient({
                       <TableCell className="w-44">
                         <Select
                           value={String(rs.weight)}
+                          items={[
+                            { value: "3", label: "3 — Core" },
+                            { value: "2", label: "2 — Important" },
+                            { value: "1", label: "1 — Nice-to-have" },
+                          ]}
                           onValueChange={(val) =>
                             handleUpsertSkill(
                               rs.skillId,

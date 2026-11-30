@@ -3,6 +3,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildMatcher } from "@/server/services/skillMatcher";
 import {
+  computeJobSkillIds,
+  dedupePreparedJobsByExternalId,
   detectCsvColumnMapping,
   generateExternalId,
   inferExperienceLevel,
@@ -217,5 +219,45 @@ describe("jobImport row mapping and filtering", () => {
       { title: "title", description: "description" }
     );
     expect(fallback.title).toBe("title");
+  });
+
+  it("computeJobSkillIds preserves CSV-only skills not mentioned in title/description", () => {
+    const skillIds = computeJobSkillIds(
+      {
+        title: "Backend Developer",
+        description: "Build APIs and services.",
+        rawSkills: "Kubernetes, PostgreSQL",
+      },
+      matcher
+    );
+    expect(skillIds).toEqual(
+      expect.arrayContaining(["Kubernetes", "PostgreSQL"])
+    );
+  });
+
+  it("dedupePreparedJobsByExternalId removes duplicate externalIds within a batch", () => {
+    const first = prepareJobRow(
+      {
+        job_id: "dup-1",
+        job_title: "Backend Developer",
+        job_desc: "Build APIs with Node.js, PostgreSQL, and Docker.",
+      },
+      { source: "kaggle:test", config: csvConfig, matcher, roles }
+    );
+    const second = prepareJobRow(
+      {
+        job_id: "dup-1",
+        job_title: "Backend Developer",
+        job_desc: "Build APIs with Node.js, PostgreSQL, and Redis.",
+      },
+      { source: "kaggle:test", config: csvConfig, matcher, roles }
+    );
+    expect(first.status).toBe("ok");
+    expect(second.status).toBe("ok");
+    if (first.status === "ok" && second.status === "ok") {
+      const deduped = dedupePreparedJobsByExternalId([first.job, second.job]);
+      expect(deduped).toHaveLength(1);
+      expect(deduped[0].description).toContain("Redis");
+    }
   });
 });

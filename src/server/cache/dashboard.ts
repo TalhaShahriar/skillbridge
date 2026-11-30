@@ -15,5 +15,5 @@ export const getCachedDashboardData = unstable_cache(
 );
 
 export function revalidateDashboardCache() {
-  revalidateTag("dashboard", "max");
+  revalidateTag("dashboard", { expire: 0 });
 }

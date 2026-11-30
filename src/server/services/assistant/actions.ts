@@ -25,6 +25,7 @@ export const SearchJobsArgsSchema = z.object({
   query: z.string().trim().max(120).optional(),
   role: z.string().trim().max(100).optional(),
   workMode: WorkModeSchema.optional(),
+  market: z.enum(["BD", "GLOBAL"]).optional(),
 });
 
 export const ShowSkillGapArgsSchema = z.object({});

@@ -163,11 +163,18 @@ export function detectCvFileType(
 export function redactPII(text: string): string {
   const ADDRESS_LINE_RE =
     /^(?:address|present address|permanent address|mailing address|location|residence)\s*:/i;
-  const ADDRESS_TOKENS_RE =
-    /\b(?:house\s*#?\s*\d+|road\s*#?\s*\d+|sector\s*#?\s*\d+|block\s*[a-z0-9-]+|apt\.?\s*\d+|suite\s*\d+|street|ave(?:nue)?|blvd|postal\s*code|zip\s*code|dhanmondi|gulshan|banani|mirpur|uttara|mohammadpur|dhaka[-\s]*1\d{3})\b/i;
+  const NUMBERED_ADDRESS_RE =
+    /\b(?:house\s*#?\s*\d+|road\s*#?\s*\d+|sector\s*#?\s*\d+|block\s*[-#]?\s*[a-z]?\d+|apt\.?\s*\d+|suite\s*\d+|postal\s*code|zip\s*code|dhaka[-\s]*1\d{3})\b/i;
+  const AREA_OR_STREET_RE =
+    /\b(?:street|ave(?:nue)?|blvd|dhanmondi|gulshan|banani|mirpur|uttara|mohammadpur)\b/i;
 
   const lines = text.split(/\r?\n/).map((line) => {
-    if (ADDRESS_LINE_RE.test(line.trim()) || ADDRESS_TOKENS_RE.test(line)) {
+    const trimmed = line.trim();
+    if (
+      ADDRESS_LINE_RE.test(trimmed) ||
+      NUMBERED_ADDRESS_RE.test(trimmed) ||
+      (AREA_OR_STREET_RE.test(trimmed) && (/\d/.test(trimmed) || trimmed.includes(",")))
+    ) {
       return "[address]";
     }
     return line;

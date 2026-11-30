@@ -103,6 +103,7 @@ export interface PreparedJob {
   salaryMax: number | null;
   salaryCurrency: string | null;
   description: string;
+  rawSkills: string | null;
   postedAt: Date | null;
   market: MarketRegion;
   source: string;
@@ -123,7 +124,20 @@ export interface ImportSummary {
   imported: number;
   skippedNonTech: number;
   skippedInvalid: number;
+  skippedCapped: number;
+  truncated: boolean;
   perRole: Record<string, number>;
+}
+
+/** Deduplicate prepared jobs by externalId, keeping the last occurrence (matching upsert semantics). */
+export function dedupePreparedJobsByExternalId(
+  jobs: PreparedJob[]
+): PreparedJob[] {
+  const byExtId = new Map<string, PreparedJob>();
+  for (const job of jobs) {
+    byExtId.set(job.externalId, job);
+  }
+  return Array.from(byExtId.values());
 }
 
 function asNonEmptyString(value: unknown): string | null {
@@ -203,6 +217,18 @@ export function parsePostedAt(value: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/** Compute the union of normalized CSV skills (`rawSkills`) and extracted title/description skills. */
+export function computeJobSkillIds(
+  job: { title: string; description: string; rawSkills?: string | null },
+  matcher: SkillMatcher
+): string[] {
+  const csvSkillIds = splitCsvSkills(job.rawSkills)
+    .map((term) => matcher.normalize(term))
+    .filter((id): id is string => id !== null);
+  const extractedSkillIds = matcher.extract(`${job.title}\n${job.description}`);
+  return Array.from(new Set([...csvSkillIds, ...extractedSkillIds]));
+}
+
 export function splitCsvSkills(rawSkills: string | null | undefined): string[] {
   if (!rawSkills) return [];
   const cleaned = rawSkills.replace(/^\[|\]$/g, "");
@@ -275,11 +301,7 @@ export function prepareJobRow(
   const rawSkills = asNonEmptyString(
     getMappedField(row, config?.skills, "skills")
   );
-  const csvSkillIds = splitCsvSkills(rawSkills)
-    .map((term) => matcher.normalize(term))
-    .filter((id): id is string => id !== null);
-  const extractedSkillIds = matcher.extract(`${title}\n${description}`);
-  const skillIds = Array.from(new Set([...csvSkillIds, ...extractedSkillIds]));
+  const skillIds = computeJobSkillIds({ title, description, rawSkills }, matcher);
 
   // Keep only tech/data jobs: matched a specialized role OR extracted >= 3 tech skills
   if (roleId === otherRole.id && skillIds.length < 3) {
@@ -315,6 +337,7 @@ export function prepareJobRow(
         getMappedField(row, config?.salaryCurrency, "salaryCurrency")
       ),
       description,
+      rawSkills,
       postedAt: parsePostedAt(
         getMappedField(row, config?.postedAt, "postedAt")
       ),
@@ -358,6 +381,8 @@ export async function importJobs(
     imported: 0,
     skippedNonTech: 0,
     skippedInvalid: 0,
+    skippedCapped: 0,
+    truncated: false,
     perRole: {},
   };
 
@@ -387,6 +412,7 @@ export async function importJobs(
     const currentRoleCount = summary.perRole[roleSlug] ?? 0;
 
     if (perRoleCap !== undefined && currentRoleCount >= perRoleCap) {
+      summary.skippedCapped++;
       continue;
     }
 
@@ -394,13 +420,16 @@ export async function importJobs(
     summary.perRole[roleSlug] = currentRoleCount + 1;
 
     if (limit !== undefined && accepted.length >= limit) {
+      summary.truncated = true;
       break;
     }
   }
 
+  const dedupedAccepted = dedupePreparedJobsByExternalId(accepted);
+
   const CHUNK_SIZE = 50;
-  for (let i = 0; i < accepted.length; i += CHUNK_SIZE) {
-    const chunk = accepted.slice(i, i + CHUNK_SIZE);
+  for (let i = 0; i < dedupedAccepted.length; i += CHUNK_SIZE) {
+    const chunk = dedupedAccepted.slice(i, i + CHUNK_SIZE);
     const existing = await db.job.findMany({
       where: {
         source,
@@ -432,6 +461,7 @@ export async function importJobs(
             salaryMax: job.salaryMax,
             salaryCurrency: job.salaryCurrency,
             description: job.description,
+            rawSkills: job.rawSkills,
             postedAt: job.postedAt,
             market: job.market,
             source: job.source,
@@ -449,6 +479,7 @@ export async function importJobs(
             salaryMax: job.salaryMax,
             salaryCurrency: job.salaryCurrency,
             description: job.description,
+            rawSkills: job.rawSkills,
             postedAt: job.postedAt,
             market: job.market,
             sourceUrl: job.sourceUrl,
@@ -462,22 +493,25 @@ export async function importJobs(
     const jobIds = savedJobs.map((j) => j.id);
     const jobIdByExtId = new Map(savedJobs.map((j) => [j.externalId, j.id]));
 
-    await db.jobSkill.deleteMany({
-      where: { jobId: { in: jobIds } },
-    });
-
     const jobSkillRows = chunk.flatMap((job) => {
       const jobId = jobIdByExtId.get(job.externalId);
       if (!jobId) return [];
       return job.skillIds.map((skillId) => ({ jobId, skillId }));
     });
 
-    if (jobSkillRows.length > 0) {
-      await db.jobSkill.createMany({
-        data: jobSkillRows,
-        skipDuplicates: true,
-      });
-    }
+    await db.$transaction([
+      db.jobSkill.deleteMany({
+        where: { jobId: { in: jobIds } },
+      }),
+      ...(jobSkillRows.length > 0
+        ? [
+            db.jobSkill.createMany({
+              data: jobSkillRows,
+              skipDuplicates: true,
+            }),
+          ]
+        : []),
+    ]);
 
     summary.imported += savedJobs.length;
   }
@@ -513,6 +547,7 @@ export async function retagAllJobs(): Promise<{
         id: true,
         title: true,
         description: true,
+        rawSkills: true,
         roleId: true,
         roleOverridden: true,
       },
@@ -535,7 +570,7 @@ export async function retagAllJobs(): Promise<{
         updatedRoles++;
       }
 
-      const skillIds = matcher.extract(`${job.title}\n${job.description}`);
+      const skillIds = computeJobSkillIds(job, matcher);
       for (const skillId of skillIds) {
         skillRows.push({ jobId: job.id, skillId });
       }
@@ -545,17 +580,20 @@ export async function retagAllJobs(): Promise<{
       await db.$transaction(roleUpdates);
     }
 
-    await db.jobSkill.deleteMany({
-      where: { jobId: { in: jobs.map((j) => j.id) } },
-    });
-
-    if (skillRows.length > 0) {
-      await db.jobSkill.createMany({
-        data: skillRows,
-        skipDuplicates: true,
-      });
-      totalSkillLinks += skillRows.length;
-    }
+    await db.$transaction([
+      db.jobSkill.deleteMany({
+        where: { jobId: { in: jobs.map((j) => j.id) } },
+      }),
+      ...(skillRows.length > 0
+        ? [
+            db.jobSkill.createMany({
+              data: skillRows,
+              skipDuplicates: true,
+            }),
+          ]
+        : []),
+    ]);
+    totalSkillLinks += skillRows.length;
 
     processed += jobs.length;
     cursor = jobs[jobs.length - 1].id;

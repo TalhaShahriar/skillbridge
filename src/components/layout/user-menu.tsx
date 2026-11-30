@@ -74,3 +74,29 @@ export function UserMenu({ name, email, avatarUrl }: UserMenuProps) {
     </DropdownMenu>
   );
 }
+
+export function BlockedSignOutButton() {
+  const router = useRouter();
+
+  async function handleSignOut() {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.push("/");
+    router.refresh();
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleSignOut}
+      className={buttonVariants({
+        variant: "destructive",
+        size: "sm",
+        className: "gap-1.5",
+      })}
+    >
+      <LogOut className="size-3.5" />
+      Blocked — sign out
+    </button>
+  );
+}

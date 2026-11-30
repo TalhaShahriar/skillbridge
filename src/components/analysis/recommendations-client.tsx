@@ -62,64 +62,99 @@ export function RecommendationsClient({
     );
   }
 
+  const marketTabs = (
+    <div className="flex flex-wrap gap-2">
+      {(
+        [
+          { id: "ALL", label: "All Markets", href: "/recommendations" },
+          {
+            id: "BD",
+            label: "Bangladesh (BD)",
+            href: "/recommendations?market=BD",
+          },
+          {
+            id: "GLOBAL",
+            label: "Global",
+            href: "/recommendations?market=GLOBAL",
+          },
+        ] as const
+      ).map((tab) => (
+        <Link
+          key={tab.id}
+          href={tab.href}
+          className={buttonVariants({
+            variant: selectedMarket === tab.id ? "default" : "outline",
+            size: "sm",
+          })}
+        >
+          {tab.label}
+        </Link>
+      ))}
+    </div>
+  );
+
   if (jobs.length === 0) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>No matching jobs found yet</CardTitle>
-          <CardDescription>
-            {targetRole
-              ? `No imported jobs found for ${targetRole.name} yet.`
-              : "No jobs have been imported yet."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          {selectedMarket !== "ALL" && (
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">
+            0 recommendations
+            {targetRole ? ` for ${targetRole.name}` : " across all roles"}.
+          </p>
+          {marketTabs}
+        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle>No matching jobs found yet</CardTitle>
+            <CardDescription>
+              {targetRole
+                ? `No imported jobs found for ${targetRole.name} in this market yet.`
+                : "No jobs with matched skills have been imported in this market yet."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            {selectedMarket !== "ALL" && (
+              <Link
+                href="/recommendations"
+                className={buttonVariants({ variant: "default" })}
+              >
+                Show All Markets
+              </Link>
+            )}
             <Link
-              href="/recommendations"
-              className={buttonVariants({ variant: "default" })}
+              href="/jobs"
+              className={buttonVariants({ variant: "outline" })}
             >
-              Show All Markets
+              Browse All Jobs
             </Link>
-          )}
-          <Link
-            href="/jobs"
-            className={buttonVariants({ variant: "outline" })}
-          >
-            Browse All Jobs
-          </Link>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </div>
     );
   }
 
   return (
     <div className="space-y-4">
+      {!targetRole && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-4 py-2.5 text-sm">
+          <span className="text-muted-foreground">
+            Set a target role for weighted matches tailored to your career goal.
+          </span>
+          <Link
+            href="/skill-gap"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Choose Target Role
+          </Link>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
           Showing top {jobs.length} recommendations
           {targetRole ? ` for ${targetRole.name}` : " across all roles"}.
         </p>
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              { id: "ALL", label: "All Markets", href: "/recommendations" },
-              { id: "BD", label: "Bangladesh (BD)", href: "/recommendations?market=BD" },
-              { id: "GLOBAL", label: "Global", href: "/recommendations?market=GLOBAL" },
-            ] as const
-          ).map((tab) => (
-            <Link
-              key={tab.id}
-              href={tab.href}
-              className={buttonVariants({
-                variant: selectedMarket === tab.id ? "default" : "outline",
-                size: "sm",
-              })}
-            >
-              {tab.label}
-            </Link>
-          ))}
-        </div>
+        {marketTabs}
       </div>
 
       <div className="space-y-4">

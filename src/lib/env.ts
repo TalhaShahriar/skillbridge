@@ -12,6 +12,7 @@ const serverEnvSchema = z.object({
   GEMINI_API_KEY: z.string().min(1),
   GEMINI_MODEL: z.string().min(1),
   FIRST_ADMIN_EMAIL: z.string().email(),
+  ASSISTANT_SECRET: z.string().min(1),
   DATASET_NAME: z.string().min(1),
   DATASET_URL: z.string().url(),
 });
@@ -37,6 +38,7 @@ export function getServerEnv(): ServerEnv {
     GEMINI_API_KEY: process.env.GEMINI_API_KEY,
     GEMINI_MODEL: process.env.GEMINI_MODEL,
     FIRST_ADMIN_EMAIL: process.env.FIRST_ADMIN_EMAIL,
+    ASSISTANT_SECRET: process.env.ASSISTANT_SECRET,
     DATASET_NAME: process.env.DATASET_NAME,
     DATASET_URL: process.env.DATASET_URL,
   });

@@ -11,6 +11,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getSourceMeta } from "@/lib/format";
 import { getCachedDashboardData } from "@/server/cache/dashboard";
 import {
   JobsByRoleChart,
@@ -50,7 +51,14 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
   const activeTab: DashboardTab = isCompare ? "COMPARE" : market;
 
   const data = await getCachedDashboardData(roleId || undefined, market);
-  const { totals, compare } = data;
+  const { totals, compare, sources } = data;
+  const realSources = sources.filter((s) => !s.fictional);
+  const sourceLabelsFor = (m: "BD" | "GLOBAL") => {
+    const labels = realSources
+      .filter((s) => getSourceMeta(s.source).market === m)
+      .map((s) => s.label.replace(/^Source: /, ""));
+    return labels.length > 0 ? labels.join(", ") : "imported datasets";
+  };
 
   const sectionLabel =
     activeTab === "BD"
@@ -68,11 +76,25 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
           <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           <p className="text-muted-foreground">
             Based on <strong className="text-foreground">{totals.jobs}</strong>{" "}
-            tech &amp; data postings:{" "}
-            <strong className="text-foreground">{totals.bdJobs}</strong>{" "}
-            Bangladesh (bdjobs.com 2025–2026) and{" "}
-            <strong className="text-foreground">{totals.globalJobs}</strong>{" "}
-            Global (Tech Jobs 2026). Not live market data.
+            tech &amp; data postings
+            {realSources.length > 0 && (
+              <>
+                {" ("}
+                {realSources.map((s, idx) => (
+                  <span key={s.source}>
+                    {idx > 0 ? ", " : ""}
+                    <strong className="text-foreground">{s.count}</strong>{" "}
+                    {s.label}
+                  </span>
+                ))}
+                {")"}
+              </>
+            )}
+            .
+            {totals.sampleJobs > 0
+              ? ` Excludes ${totals.sampleJobs} fictional sample postings.`
+              : ""}{" "}
+            Not live market data.
           </p>
         </div>
         {totals.datasetUrl && (
@@ -165,7 +187,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
               <CardHeader>
                 <CardTitle>Bangladesh (BD) — Top 10 Skills</CardTitle>
                 <CardDescription>
-                  Share of {compare.bdCount} BD postings (bdjobs.com 2025–2026)
+                  Share of {compare.bdCount} BD postings ({sourceLabelsFor("BD")})
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -177,7 +199,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
               <CardHeader>
                 <CardTitle>Global — Top 10 Skills</CardTitle>
                 <CardDescription>
-                  Share of {compare.globalCount} Global postings (Tech Jobs 2026)
+                  Share of {compare.globalCount} Global postings ({sourceLabelsFor("GLOBAL")})
                 </CardDescription>
               </CardHeader>
               <CardContent>
