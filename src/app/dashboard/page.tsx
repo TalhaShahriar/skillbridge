@@ -17,20 +17,49 @@ import {
   SplitDonutChart,
   TopSkillsChart,
 } from "@/components/dashboard/dashboard-charts";
+import {
+  type DashboardTab,
+  MarketTabs,
+} from "@/components/dashboard/market-tabs";
 import { RoleFilterSelect } from "@/components/dashboard/role-filter";
+import type { DashboardMarket } from "@/server/services/dashboard";
 
 interface DashboardPageProps {
-  searchParams: Promise<{ roleId?: string | string[] }>;
+  searchParams: Promise<{
+    roleId?: string | string[];
+    market?: string | string[];
+    view?: string | string[];
+  }>;
+}
+
+function firstParam(val: string | string[] | undefined): string | undefined {
+  return Array.isArray(val) ? val[0] : val;
 }
 
 async function DashboardContent({ searchParams }: DashboardPageProps) {
   const raw = await searchParams;
-  const roleId = Array.isArray(raw.roleId) ? raw.roleId[0] : raw.roleId;
-  const data = await getCachedDashboardData(roleId || undefined);
-  const { totals } = data;
+  const roleId = firstParam(raw.roleId);
+  const marketParam = firstParam(raw.market)?.toUpperCase();
+  const viewParam = firstParam(raw.view)?.toLowerCase();
 
-  const primaryCount =
-    totals.datasetJobs > 0 ? totals.datasetJobs : totals.jobs;
+  const isCompare = viewParam === "compare";
+  const market: DashboardMarket =
+    !isCompare && (marketParam === "BD" || marketParam === "GLOBAL")
+      ? marketParam
+      : "ALL";
+  const activeTab: DashboardTab = isCompare ? "COMPARE" : market;
+
+  const data = await getCachedDashboardData(roleId || undefined, market);
+  const { totals, compare } = data;
+
+  const sectionLabel =
+    activeTab === "BD"
+      ? "Bangladesh (BD)"
+      : activeTab === "GLOBAL"
+        ? "Global"
+        : activeTab === "COMPARE"
+          ? "BD vs Global Comparison"
+          : "All Markets";
 
   return (
     <div className="space-y-6">
@@ -38,16 +67,12 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
         <div className="flex items-start gap-2.5 text-sm">
           <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           <p className="text-muted-foreground">
-            Based on <strong className="text-foreground">{primaryCount}</strong>{" "}
-            postings from{" "}
-            <strong className="text-foreground">{totals.datasetName}</strong>
-            {totals.manualBdJobs > 0
-              ? ` (+ ${totals.manualBdJobs} manually collected Bangladesh postings)`
-              : ""}
-            {totals.sampleJobs > 0 && totals.datasetJobs === 0
-              ? ` (includes ${totals.sampleJobs} fictional sample postings)`
-              : ""}
-            . Not live market data.
+            Based on <strong className="text-foreground">{totals.jobs}</strong>{" "}
+            tech &amp; data postings:{" "}
+            <strong className="text-foreground">{totals.bdJobs}</strong>{" "}
+            Bangladesh (bdjobs.com 2025–2026) and{" "}
+            <strong className="text-foreground">{totals.globalJobs}</strong>{" "}
+            Global (Tech Jobs 2026). Not live market data.
           </p>
         </div>
         {totals.datasetUrl && (
@@ -67,22 +92,31 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
         )}
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold">
-            {data.selectedRoleName
-              ? `Filtered by: ${data.selectedRoleName}`
-              : "All Tech & Data Roles"}
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            {data.scopeJobCount} posting{data.scopeJobCount === 1 ? "" : "s"} in
-            current filter
-          </p>
-        </div>
-        <RoleFilterSelect
-          roles={data.roles}
-          selectedRoleId={data.selectedRoleId}
+      <div className="flex flex-col gap-4 rounded-xl border bg-card p-4">
+        <MarketTabs
+          activeTab={activeTab}
+          totalCount={totals.jobs}
+          bdCount={totals.bdJobs}
+          globalCount={totals.globalJobs}
         />
+
+        <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-lg font-semibold">
+              {sectionLabel}
+              {data.selectedRoleName ? ` · ${data.selectedRoleName}` : ""}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {isCompare
+                ? `Comparing ${compare.bdCount} BD vs ${compare.globalCount} Global postings`
+                : `${data.scopeJobCount} posting${data.scopeJobCount === 1 ? "" : "s"} in current filter`}
+            </p>
+          </div>
+          <RoleFilterSelect
+            roles={data.roles}
+            selectedRoleId={data.selectedRoleId}
+          />
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -124,6 +158,58 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
             </Link>
           </CardContent>
         </Card>
+      ) : isCompare ? (
+        <div className="space-y-6">
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Bangladesh (BD) — Top 10 Skills</CardTitle>
+                <CardDescription>
+                  Share of {compare.bdCount} BD postings (bdjobs.com 2025–2026)
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <TopSkillsChart data={compare.bdTopSkills} />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Global — Top 10 Skills</CardTitle>
+                <CardDescription>
+                  Share of {compare.globalCount} Global postings (Tech Jobs 2026)
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <TopSkillsChart data={compare.globalTopSkills} />
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">
+                  Bangladesh (BD) — Work Mode Split
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <SplitDonutChart data={compare.bdWorkMode} />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">
+                  Global — Work Mode Split
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <SplitDonutChart data={compare.globalWorkMode} />
+              </CardContent>
+            </Card>
+          </div>
+        </div>
       ) : (
         <>
           <Card>

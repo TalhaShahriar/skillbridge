@@ -1,8 +1,12 @@
 import { revalidateTag, unstable_cache } from "next/cache";
-import { getDashboardData } from "@/server/services/dashboard";
+import {
+  type DashboardMarket,
+  getDashboardData,
+} from "@/server/services/dashboard";
 
 export const getCachedDashboardData = unstable_cache(
-  async (roleId?: string) => getDashboardData(roleId),
+  async (roleId?: string, market: DashboardMarket = "ALL") =>
+    getDashboardData(roleId, market),
   ["dashboard-data"],
   {
     revalidate: 3600,

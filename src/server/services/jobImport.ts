@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { ExperienceLevel, WorkMode } from "@prisma/client";
+import type { ExperienceLevel, MarketRegion, WorkMode } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/server/db";
 import {
@@ -40,6 +40,7 @@ export interface PreparedJob {
   salaryCurrency: string | null;
   description: string;
   postedAt: Date | null;
+  market: MarketRegion;
   source: string;
   sourceUrl: string | null;
   externalId: string;
@@ -76,6 +77,10 @@ export function inferWorkMode(
   rawWorkMode?: string | null,
   contextText?: string | null
 ): WorkMode {
+  const rawTrimmed = rawWorkMode?.trim().toLowerCase() ?? "";
+  if (rawTrimmed === "1" || rawTrimmed === "1.0" || rawTrimmed === "true") {
+    return "REMOTE";
+  }
   const combined = `${rawWorkMode ?? ""} ${contextText ?? ""}`.toLowerCase();
   if (/\b(remote|wfh|work from home|telecommute)\b/.test(combined)) {
     return "REMOTE";
@@ -83,7 +88,7 @@ export function inferWorkMode(
   if (/\bhybrid\b/.test(combined)) {
     return "HYBRID";
   }
-  if (/\b(onsite|on-site|on site|in-office|in office)\b/.test(combined)) {
+  if (/\b(onsite|on-site|on site|in-office|in office|work at office)\b/.test(combined)) {
     return "ONSITE";
   }
   return "UNKNOWN";
@@ -125,6 +130,11 @@ export function parseSalaryNumber(value: unknown): number | null {
 export function parsePostedAt(value: unknown): Date | null {
   const str = asNonEmptyString(value);
   if (!str) return null;
+  if (/^\d{12,13}(?:\.0+)?$/.test(str)) {
+    const ms = Number(str);
+    const d = new Date(ms);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
   const date = new Date(str);
   return Number.isNaN(date.getTime()) ? null : date;
 }
@@ -162,12 +172,16 @@ export function prepareJobRow(
   row: Record<string, unknown>,
   options: {
     source: string;
+    market?: MarketRegion;
     config?: ImportColumnMapping;
     matcher: SkillMatcher;
     roles: RoleClassifierInput[];
   }
 ): PrepareRowResult {
   const { source, config, matcher, roles } = options;
+  const market: MarketRegion =
+    options.market ??
+    (source === "manual-bd" || source.startsWith("bd") ? "BD" : "GLOBAL");
 
   const title = asNonEmptyString(getMappedField(row, config?.title, "title"));
   const rawDescription = asNonEmptyString(
@@ -240,6 +254,7 @@ export function prepareJobRow(
       postedAt: parsePostedAt(
         getMappedField(row, config?.postedAt, "postedAt")
       ),
+      market,
       source,
       sourceUrl: asNonEmptyString(
         getMappedField(row, config?.sourceUrl, "sourceUrl")
@@ -256,12 +271,13 @@ export async function importJobs(
   rows: AsyncIterable<Record<string, unknown>> | Iterable<Record<string, unknown>>,
   options: {
     source: string;
+    market?: MarketRegion;
     limit?: number;
     perRoleCap?: number;
     config?: ImportColumnMapping;
   }
 ): Promise<ImportSummary> {
-  const { source, limit, config } = options;
+  const { source, market, limit, config } = options;
   const [roles, matcher] = await Promise.all([
     db.jobRole.findMany({
       select: { id: true, slug: true, titleKeywords: true },
@@ -288,6 +304,7 @@ export async function importJobs(
 
     const prepared = prepareJobRow(row, {
       source,
+      market,
       config,
       matcher,
       roles,
@@ -352,6 +369,7 @@ export async function importJobs(
             salaryCurrency: job.salaryCurrency,
             description: job.description,
             postedAt: job.postedAt,
+            market: job.market,
             source: job.source,
             sourceUrl: job.sourceUrl,
             externalId: job.externalId,
@@ -368,6 +386,7 @@ export async function importJobs(
             salaryCurrency: job.salaryCurrency,
             description: job.description,
             postedAt: job.postedAt,
+            market: job.market,
             sourceUrl: job.sourceUrl,
             ...(prev?.roleOverridden ? {} : { roleId: job.roleId }),
           },

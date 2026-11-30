@@ -22,7 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatJobSourceLabel } from "@/lib/format";
+import { formatJobSourceLabel, formatMarketLabel } from "@/lib/format";
 
 export interface JobListItem {
   id: string;
@@ -31,6 +31,7 @@ export interface JobListItem {
   location: string | null;
   workMode: string;
   level: string;
+  market: "BD" | "GLOBAL";
   source: string;
   role: { id: string; name: string; slug: string } | null;
   skills: { id: string; name: string; category: string }[];
@@ -40,6 +41,12 @@ interface RoleOption {
   id: string;
   name: string;
 }
+
+const MARKET_OPTIONS = [
+  { value: "all", label: "All markets" },
+  { value: "BD", label: "Bangladesh (BD)" },
+  { value: "GLOBAL", label: "Global" },
+];
 
 const WORK_MODE_OPTIONS = [
   { value: "all", label: "All work modes" },
@@ -92,6 +99,7 @@ export function JobsBrowserClient({
   initialFilters: {
     q: string;
     roleId: string;
+    market: string;
     workMode: string;
     level: string;
   };
@@ -150,6 +158,7 @@ export function JobsBrowserClient({
   const hasFilters =
     Boolean(initialFilters.q) ||
     Boolean(initialFilters.roleId) ||
+    Boolean(initialFilters.market) ||
     Boolean(initialFilters.workMode) ||
     Boolean(initialFilters.level);
 
@@ -162,7 +171,7 @@ export function JobsBrowserClient({
         role="search"
         aria-label="Filter jobs"
         onSubmit={(e) => e.preventDefault()}
-        className="grid gap-3 md:grid-cols-[1fr_200px_170px_170px]"
+        className="grid gap-3 md:grid-cols-[1fr_160px_180px_150px_150px]"
       >
         <div className="relative">
           <Label htmlFor="jobs-search" className="sr-only">
@@ -179,6 +188,22 @@ export function JobsBrowserClient({
             onChange={(e) => setQueryInput(e.target.value)}
           />
         </div>
+
+        <Select
+          value={initialFilters.market || "all"}
+          onValueChange={(val) => updateFilter("market", val ?? "all")}
+        >
+          <SelectTrigger className="w-full" aria-label="Market">
+            <SelectValue placeholder="All markets" />
+          </SelectTrigger>
+          <SelectContent>
+            {MARKET_OPTIONS.map((opt) => (
+              <SelectItem key={opt.value} value={opt.value}>
+                {opt.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
 
         <Select
           value={initialFilters.roleId || "all"}
@@ -302,6 +327,9 @@ export function JobsBrowserClient({
                     >
                       {job.title}
                     </Link>
+                    <Badge variant={job.market === "BD" ? "default" : "outline"}>
+                      {formatMarketLabel(job.market)}
+                    </Badge>
                     {job.role && (
                       <Badge variant="secondary">{job.role.name}</Badge>
                     )}

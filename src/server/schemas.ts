@@ -57,9 +57,13 @@ export const SetTargetRoleSchema = z.object({
 export const WorkModeSchema = z.enum(["ONSITE", "REMOTE", "HYBRID", "UNKNOWN"]);
 export type WorkModeInput = z.infer<typeof WorkModeSchema>;
 
+export const MarketRegionSchema = z.enum(["BD", "GLOBAL"]);
+export type MarketRegionInput = z.infer<typeof MarketRegionSchema>;
+
 export const JobsQuerySchema = z.object({
   q: z.string().trim().max(120).optional(),
   roleId: z.string().min(1).optional(),
+  market: MarketRegionSchema.optional(),
   workMode: WorkModeSchema.optional(),
   level: ExperienceLevelSchema.optional(),
   page: z.coerce.number().int().min(1).default(1),

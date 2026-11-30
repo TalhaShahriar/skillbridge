@@ -1,4 +1,3 @@
-import { Type, type SchemaUnion } from "@google/genai";
 import { z } from "zod";
 import { SkillLevelSchema, WorkModeSchema } from "@/server/schemas";
 
@@ -112,22 +111,3 @@ export function validateAssistantAction(raw: {
     reply: raw.reply,
   } as ValidatedAssistantAction;
 }
-
-export const ASSISTANT_GEMINI_RESPONSE_SCHEMA: SchemaUnion = {
-  type: Type.OBJECT,
-  properties: {
-    action: {
-      type: Type.STRING,
-      description: "Whitelisted action name",
-    },
-    args: {
-      type: Type.OBJECT,
-      description: "Arguments object for the chosen action",
-    },
-    reply: {
-      type: Type.STRING,
-      description: "Short friendly English sentence for the user",
-    },
-  },
-  required: ["action", "args", "reply"],
-};

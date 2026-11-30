@@ -71,8 +71,11 @@ export function AdminRolesClient({
         if (!res.ok) return;
         const data = (await res.json()) as { skills: SkillSearchItem[] };
         setSearchResults(data.skills);
-      } catch {
-        // ignore abort
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          setSearchResults([]);
+          toast.error("Failed to search skills");
+        }
       }
     }, 200);
 

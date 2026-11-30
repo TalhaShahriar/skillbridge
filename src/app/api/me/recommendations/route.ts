@@ -10,6 +10,7 @@ const QuerySchema = z.object({
     .enum(["true", "false"])
     .optional()
     .transform((v) => v !== "false"),
+  market: z.enum(["BD", "GLOBAL"]).optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -18,6 +19,7 @@ export async function GET(request: NextRequest) {
     const parsed = QuerySchema.parse({
       limit: request.nextUrl.searchParams.get("limit") ?? undefined,
       roleOnly: request.nextUrl.searchParams.get("roleOnly") ?? undefined,
+      market: request.nextUrl.searchParams.get("market") || undefined,
     });
     const data = await recommendJobs(user.id, parsed);
     return NextResponse.json(data);

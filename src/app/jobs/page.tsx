@@ -18,6 +18,7 @@ async function JobsContent({ searchParams }: JobsPageProps) {
   const parsed = JobsQuerySchema.safeParse({
     q: firstParam(raw.q) || undefined,
     roleId: firstParam(raw.roleId) || undefined,
+    market: firstParam(raw.market) || undefined,
     workMode: firstParam(raw.workMode) || undefined,
     level: firstParam(raw.level) || undefined,
     page: firstParam(raw.page) || undefined,
@@ -50,6 +51,7 @@ async function JobsContent({ searchParams }: JobsPageProps) {
       initialFilters={{
         q: filters.q ?? "",
         roleId: filters.roleId ?? "",
+        market: filters.market ?? "",
         workMode: filters.workMode ?? "",
         level: filters.level ?? "",
       }}

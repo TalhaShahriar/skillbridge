@@ -1,4 +1,9 @@
-import type { ExperienceLevel, Prisma, WorkMode } from "@prisma/client";
+import type {
+  ExperienceLevel,
+  MarketRegion,
+  Prisma,
+  WorkMode,
+} from "@prisma/client";
 import { formatJobSourceLabel } from "@/lib/format";
 import { db } from "@/server/db";
 import { scoreJob } from "@/server/services/analysis";
@@ -8,6 +13,7 @@ export { formatJobSourceLabel };
 export interface ListJobsParams {
   q?: string;
   roleId?: string;
+  market?: MarketRegion;
   workMode?: WorkMode;
   level?: ExperienceLevel;
   page?: number;
@@ -36,6 +42,7 @@ export async function listJobs(params: ListJobsParams) {
 
   const where: Prisma.JobWhereInput = {
     ...(params.roleId ? { roleId: params.roleId } : {}),
+    ...(params.market ? { market: params.market } : {}),
     ...(params.workMode ? { workMode: params.workMode } : {}),
     ...(params.level ? { level: params.level } : {}),
     ...(q
@@ -76,6 +83,7 @@ export async function listJobs(params: ListJobsParams) {
         salaryMax: true,
         salaryCurrency: true,
         postedAt: true,
+        market: true,
         source: true,
         sourceUrl: true,
         role: {
@@ -122,6 +130,7 @@ export async function getJob(id: string) {
       salaryCurrency: true,
       description: true,
       postedAt: true,
+      market: true,
       source: true,
       sourceUrl: true,
       role: {

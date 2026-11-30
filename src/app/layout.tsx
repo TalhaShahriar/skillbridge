@@ -54,7 +54,11 @@ export default function RootLayout({
         <footer className="border-t bg-background">
           <div className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <span>SkillBridge — Tech &amp; Data Skill Gap Explorer</span>
-            <span>Data source: Placeholder (dataset not yet imported)</span>
+            <span>
+              Data source:{" "}
+              {process.env.DATASET_NAME?.trim() || "Job Dataset"} (not live
+              market data)
+            </span>
           </div>
         </footer>
 

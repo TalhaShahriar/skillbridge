@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Select,
   SelectContent,
@@ -17,13 +17,17 @@ export function RoleFilterSelect({
   selectedRoleId: string | null;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   function handleChange(val: string | null) {
+    const next = new URLSearchParams(searchParams.toString());
     if (!val || val === "all") {
-      router.replace("/dashboard");
-      return;
+      next.delete("roleId");
+    } else {
+      next.set("roleId", val);
     }
-    router.replace(`/dashboard?roleId=${encodeURIComponent(val)}`);
+    const qs = next.toString();
+    router.replace(qs ? `/dashboard?${qs}` : "/dashboard");
   }
 
   return (

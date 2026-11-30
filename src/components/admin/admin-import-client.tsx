@@ -12,6 +12,13 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 interface ImportSummary {
   read: number;
@@ -26,6 +33,7 @@ const MAX_CSV_BYTES = 4 * 1024 * 1024;
 export function AdminImportClient() {
   const [file, setFile] = useState<File | null>(null);
   const [source, setSource] = useState("kaggle:upload");
+  const [market, setMarket] = useState<"GLOBAL" | "BD">("GLOBAL");
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
 
@@ -45,6 +53,7 @@ export function AdminImportClient() {
       const formData = new FormData();
       formData.append("file", file);
       formData.append("source", source.trim() || "kaggle:upload");
+      formData.append("market", market);
 
       const res = await fetch("/api/admin/import", {
         method: "POST",
@@ -112,6 +121,23 @@ export function AdminImportClient() {
                   onChange={(e) => setSource(e.target.value)}
                   placeholder="kaggle:tech-jobs"
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="csv-market">Market Region</Label>
+                <Select
+                  value={market}
+                  onValueChange={(val) =>
+                    setMarket(val === "BD" ? "BD" : "GLOBAL")
+                  }
+                >
+                  <SelectTrigger id="csv-market" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="GLOBAL">Global</SelectItem>
+                    <SelectItem value="BD">Bangladesh (BD)</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="csv-file">CSV File</Label>

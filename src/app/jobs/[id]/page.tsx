@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatJobSourceLabel } from "@/lib/format";
+import { formatJobSourceLabel, formatMarketLabel } from "@/lib/format";
 import { getCurrentUser } from "@/server/auth";
 import { getJobWithMatchForUser } from "@/server/services/jobs";
 
@@ -54,6 +54,9 @@ async function JobDetailContent({ params }: JobDetailPageProps) {
         <CardHeader className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle className="text-2xl">{job.title}</CardTitle>
+            <Badge variant={job.market === "BD" ? "default" : "outline"}>
+              {formatMarketLabel(job.market)}
+            </Badge>
             {job.role && <Badge variant="secondary">{job.role.name}</Badge>}
             {job.source === "sample" && <Badge variant="outline">Sample</Badge>}
             {job.source === "manual-bd" && (

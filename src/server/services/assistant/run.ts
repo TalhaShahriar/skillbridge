@@ -13,7 +13,6 @@ import {
 } from "@/server/services/analysis";
 import {
   ADMIN_ONLY_ACTIONS,
-  ASSISTANT_GEMINI_RESPONSE_SCHEMA,
   DESTRUCTIVE_ACTIONS,
   RawAssistantEnvelopeSchema,
   validateAssistantAction,
@@ -416,8 +415,7 @@ export async function runAssistant(
     rawResponse = await generateJson(
       systemPrompt,
       trimmed,
-      RawAssistantEnvelopeSchema,
-      ASSISTANT_GEMINI_RESPONSE_SCHEMA
+      RawAssistantEnvelopeSchema
     );
   } catch (err) {
     if (err instanceof GeminiUnavailableError) {

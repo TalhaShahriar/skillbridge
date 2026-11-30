@@ -9,6 +9,7 @@ export async function GET(request: NextRequest) {
     const parsed = JobsQuerySchema.parse({
       q: sp.get("q") || undefined,
       roleId: sp.get("roleId") || undefined,
+      market: sp.get("market") || undefined,
       workMode: sp.get("workMode") || undefined,
       level: sp.get("level") || undefined,
       page: sp.get("page") || undefined,

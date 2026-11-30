@@ -1,4 +1,7 @@
+import type { MarketRegion } from "@prisma/client";
 import { db } from "@/server/db";
+
+export type DashboardMarket = "ALL" | "BD" | "GLOBAL";
 
 export interface TopSkillItem {
   skillId: string;
@@ -25,9 +28,20 @@ export interface CategoryTopSkills {
   skills: TopSkillItem[];
 }
 
+export interface MarketCompareData {
+  bdCount: number;
+  globalCount: number;
+  bdTopSkills: TopSkillItem[];
+  globalTopSkills: TopSkillItem[];
+  bdWorkMode: SplitItem[];
+  globalWorkMode: SplitItem[];
+}
+
 export interface DashboardData {
   totals: {
     jobs: number;
+    bdJobs: number;
+    globalJobs: number;
     skillsTracked: number;
     roles: number;
     datasetJobs: number;
@@ -36,6 +50,7 @@ export interface DashboardData {
     datasetName: string;
     datasetUrl: string | null;
   };
+  selectedMarket: DashboardMarket;
   selectedRoleId: string | null;
   selectedRoleName: string | null;
   scopeJobCount: number;
@@ -45,6 +60,7 @@ export interface DashboardData {
   levelSplit: SplitItem[];
   topSkillsByCategory: CategoryTopSkills[];
   roles: { id: string; name: string; slug: string }[];
+  compare: MarketCompareData;
 }
 
 function roundOneDecimal(value: number): number {
@@ -56,7 +72,8 @@ export function formatEnumLabel(value: string): string {
 }
 
 export async function getDashboardData(
-  roleId?: string
+  roleId?: string,
+  market: DashboardMarket = "ALL"
 ): Promise<DashboardData> {
   const datasetName = process.env.DATASET_NAME?.trim() || "Job Dataset";
   const datasetUrl = process.env.DATASET_URL?.trim() || null;
@@ -65,6 +82,8 @@ export async function getDashboardData(
     return {
       totals: {
         jobs: 0,
+        bdJobs: 0,
+        globalJobs: 0,
         skillsTracked: 0,
         roles: 0,
         datasetJobs: 0,
@@ -73,6 +92,7 @@ export async function getDashboardData(
         datasetName,
         datasetUrl,
       },
+      selectedMarket: market,
       selectedRoleId: null,
       selectedRoleName: null,
       scopeJobCount: 0,
@@ -82,11 +102,28 @@ export async function getDashboardData(
       levelSplit: [],
       topSkillsByCategory: [],
       roles: [],
+      compare: {
+        bdCount: 0,
+        globalCount: 0,
+        bdTopSkills: [],
+        globalTopSkills: [],
+        bdWorkMode: [],
+        globalWorkMode: [],
+      },
     };
   }
 
+  const marketFilter: { market?: MarketRegion } =
+    market === "BD" || market === "GLOBAL" ? { market } : {};
+  const scopeWhere = {
+    ...marketFilter,
+    ...(roleId ? { roleId } : {}),
+  };
+
   const [
     totalJobs,
+    bdJobs,
+    globalJobs,
     skillsTracked,
     rolesList,
     sourceGroups,
@@ -96,8 +133,16 @@ export async function getDashboardData(
     allSkills,
     jobSkillGroups,
     scopeJobCount,
+    bdScopeCount,
+    globalScopeCount,
+    bdSkillGroups,
+    globalSkillGroups,
+    bdWorkModeGroups,
+    globalWorkModeGroups,
   ] = await Promise.all([
     db.job.count(),
+    db.job.count({ where: { market: "BD" } }),
+    db.job.count({ where: { market: "GLOBAL" } }),
     db.skill.count(),
     db.jobRole.findMany({
       select: { id: true, name: true, slug: true },
@@ -109,14 +154,17 @@ export async function getDashboardData(
     }),
     db.job.groupBy({
       by: ["roleId"],
+      where: marketFilter,
       _count: { id: true },
     }),
     db.job.groupBy({
       by: ["workMode"],
+      where: marketFilter,
       _count: { id: true },
     }),
     db.job.groupBy({
       by: ["level"],
+      where: marketFilter,
       _count: { id: true },
     }),
     db.skill.findMany({
@@ -124,11 +172,39 @@ export async function getDashboardData(
     }),
     db.jobSkill.groupBy({
       by: ["skillId"],
-      where: roleId ? { job: { roleId } } : undefined,
+      where: Object.keys(scopeWhere).length > 0 ? { job: scopeWhere } : undefined,
       _count: { skillId: true },
       orderBy: { _count: { skillId: "desc" } },
     }),
-    roleId ? db.job.count({ where: { roleId } }) : db.job.count(),
+    db.job.count({
+      where: Object.keys(scopeWhere).length > 0 ? scopeWhere : undefined,
+    }),
+    db.job.count({ where: { market: "BD", ...(roleId ? { roleId } : {}) } }),
+    db.job.count({ where: { market: "GLOBAL", ...(roleId ? { roleId } : {}) } }),
+    db.jobSkill.groupBy({
+      by: ["skillId"],
+      where: { job: { market: "BD", ...(roleId ? { roleId } : {}) } },
+      _count: { skillId: true },
+      orderBy: { _count: { skillId: "desc" } },
+      take: 12,
+    }),
+    db.jobSkill.groupBy({
+      by: ["skillId"],
+      where: { job: { market: "GLOBAL", ...(roleId ? { roleId } : {}) } },
+      _count: { skillId: true },
+      orderBy: { _count: { skillId: "desc" } },
+      take: 12,
+    }),
+    db.job.groupBy({
+      by: ["workMode"],
+      where: { market: "BD", ...(roleId ? { roleId } : {}) },
+      _count: { id: true },
+    }),
+    db.job.groupBy({
+      by: ["workMode"],
+      where: { market: "GLOBAL", ...(roleId ? { roleId } : {}) },
+      _count: { id: true },
+    }),
   ]);
 
   let manualBdJobs = 0;
@@ -175,21 +251,37 @@ export async function getDashboardData(
 
   const skillById = new Map(allSkills.map((s) => [s.id, s]));
 
-  const rankedSkills: TopSkillItem[] = [];
-  for (const g of jobSkillGroups) {
-    const skill = skillById.get(g.skillId);
-    if (!skill) continue;
-    const count = g._count.skillId;
-    rankedSkills.push({
-      skillId: g.skillId,
-      name: skill.name,
-      category: skill.category,
-      count,
-      pct: scopeJobCount > 0 ? roundOneDecimal((count / scopeJobCount) * 100) : 0,
-    });
-  }
+  const buildRankedSkills = (
+    groups: { skillId: string; _count: { skillId: number } }[],
+    denominator: number
+  ): TopSkillItem[] => {
+    const items: TopSkillItem[] = [];
+    for (const g of groups) {
+      const skill = skillById.get(g.skillId);
+      if (!skill) continue;
+      const count = g._count.skillId;
+      items.push({
+        skillId: g.skillId,
+        name: skill.name,
+        category: skill.category,
+        count,
+        pct: denominator > 0 ? roundOneDecimal((count / denominator) * 100) : 0,
+      });
+    }
+    return items;
+  };
 
+  const rankedSkills = buildRankedSkills(jobSkillGroups, scopeJobCount);
   const topSkills = rankedSkills.slice(0, 15);
+
+  const bdTopSkills = buildRankedSkills(bdSkillGroups, bdScopeCount).slice(0, 10);
+  const globalTopSkills = buildRankedSkills(globalSkillGroups, globalScopeCount).slice(0, 10);
+  const bdWorkMode: SplitItem[] = bdWorkModeGroups
+    .map((g) => ({ name: formatEnumLabel(g.workMode), value: g._count.id }))
+    .sort((a, b) => b.value - a.value);
+  const globalWorkMode: SplitItem[] = globalWorkModeGroups
+    .map((g) => ({ name: formatEnumLabel(g.workMode), value: g._count.id }))
+    .sort((a, b) => b.value - a.value);
 
   const categoryMap = new Map<string, TopSkillItem[]>();
   for (const item of rankedSkills) {
@@ -209,6 +301,8 @@ export async function getDashboardData(
   return {
     totals: {
       jobs: totalJobs,
+      bdJobs,
+      globalJobs,
       skillsTracked,
       roles: rolesList.length,
       datasetJobs,
@@ -217,6 +311,7 @@ export async function getDashboardData(
       datasetName,
       datasetUrl,
     },
+    selectedMarket: market,
     selectedRoleId: selectedRole?.id ?? null,
     selectedRoleName: selectedRole?.name ?? null,
     scopeJobCount,
@@ -226,5 +321,13 @@ export async function getDashboardData(
     levelSplit,
     topSkillsByCategory,
     roles: rolesList,
+    compare: {
+      bdCount: bdScopeCount,
+      globalCount: globalScopeCount,
+      bdTopSkills,
+      globalTopSkills,
+      bdWorkMode,
+      globalWorkMode,
+    },
   };
 }

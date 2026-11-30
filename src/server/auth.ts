@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { User } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
@@ -22,7 +23,7 @@ type AuthResolution =
   | { status: "blocked"; user: User }
   | { status: "authenticated"; user: User };
 
-async function resolveCurrentUser(): Promise<AuthResolution> {
+const resolveCurrentUser = cache(async (): Promise<AuthResolution> => {
   if (
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
     !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -87,7 +88,7 @@ async function resolveCurrentUser(): Promise<AuthResolution> {
   }
 
   return { status: "authenticated", user: localUser };
-}
+});
 
 /**
  * Reads the Supabase user server-side via getUser(), upserts the local User,

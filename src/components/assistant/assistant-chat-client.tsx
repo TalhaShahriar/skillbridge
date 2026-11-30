@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bot, Send, Sparkles, Trash2 } from "lucide-react";
+import { Bot, Send, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -393,10 +393,8 @@ export function AssistantChatClient({ isAdmin }: { isAdmin: boolean }) {
               className={buttonVariants({
                 variant: "outline",
                 size: "xs",
-                className: "gap-1",
               })}
             >
-              <Sparkles className="size-3" />
               {prompt}
             </button>
           ))}

@@ -202,10 +202,11 @@ export async function getSkillGapForUser(userId: string) {
 
 export async function recommendJobs(
   userId: string,
-  options?: { limit?: number; roleOnly?: boolean }
+  options?: { limit?: number; roleOnly?: boolean; market?: "BD" | "GLOBAL" }
 ) {
   const limit = Math.min(Math.max(1, options?.limit ?? 20), 100);
   const roleOnly = options?.roleOnly ?? true;
+  const market = options?.market;
 
   const [profile, userSkills] = await Promise.all([
     db.profile.findUnique({
@@ -242,10 +243,12 @@ export async function recommendJobs(
   }
 
   const candidates = await db.job.findMany({
-    where:
-      roleOnly && profile?.targetRoleId
+    where: {
+      ...(roleOnly && profile?.targetRoleId
         ? { roleId: profile.targetRoleId }
-        : undefined,
+        : {}),
+      ...(market ? { market } : {}),
+    },
     orderBy: [{ postedAt: "desc" }, { createdAt: "desc" }],
     take: 1000,
     select: {
@@ -256,6 +259,7 @@ export async function recommendJobs(
       workMode: true,
       level: true,
       postedAt: true,
+      market: true,
       source: true,
       role: {
         select: { id: true, name: true, slug: true },
@@ -289,6 +293,7 @@ export async function recommendJobs(
       workMode: job.workMode,
       level: job.level,
       postedAt: job.postedAt,
+      market: job.market,
       source: job.source,
       role: job.role,
       matchPct: result.matchPct,

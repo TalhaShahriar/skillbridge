@@ -16,7 +16,8 @@ async function AdminJobsContent() {
     }),
   ]);
 
-  return <AdminJobsClient initialJobs={jobs} roles={roles} />;
+  const syncKey = jobs.map((j) => `${j.id}:${j.roleId ?? ""}`).join(",");
+  return <AdminJobsClient key={syncKey} initialJobs={jobs} roles={roles} />;
 }
 
 export default function AdminJobsPage() {

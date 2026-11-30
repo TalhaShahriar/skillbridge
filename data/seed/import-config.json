@@ -1,15 +1,14 @@
 {
   "title": "title",
-  "company": "company",
+  "company": "company_name",
   "location": "location",
   "description": "description",
-  "skills": "skills",
-  "salaryMin": "salary_min",
-  "salaryMax": "salary_max",
-  "salaryCurrency": "salary_currency",
-  "workMode": "work_mode",
-  "level": "level",
-  "postedAt": "posted_at",
-  "sourceUrl": "url",
-  "externalId": "id"
+  "salaryMin": "min_salary",
+  "salaryMax": "max_salary",
+  "salaryCurrency": "currency",
+  "workMode": "remote_allowed",
+  "level": "formatted_experience_level",
+  "postedAt": "listed_time",
+  "sourceUrl": "job_posting_url",
+  "externalId": "job_id"
 }

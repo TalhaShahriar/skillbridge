@@ -45,10 +45,15 @@ export async function POST(request: Request) {
       const formData = await request.formData();
       const file = formData.get("file");
       const sourceRaw = formData.get("source");
+      const marketRaw = formData.get("market");
       const source =
         typeof sourceRaw === "string" && sourceRaw.trim()
           ? sourceRaw.trim()
           : "kaggle:upload";
+      const market =
+        typeof marketRaw === "string" && marketRaw.toUpperCase() === "BD"
+          ? "BD"
+          : "GLOBAL";
 
       if (!(file instanceof File)) {
         throw new AdminServiceError("CSV file is required", 400);
@@ -78,6 +83,7 @@ export async function POST(request: Request) {
 
       const summary = await importJobs(rows, {
         source,
+        market,
         config,
         limit: 1000,
       });

@@ -17,8 +17,11 @@ async function ProfileContent() {
     }),
   ]);
 
+  const syncKey = `${JSON.stringify(profile)}|${userSkills.map((s) => `${s.skillId}:${s.level}`).join(",")}`;
+
   return (
     <ProfileClient
+      key={syncKey}
       user={{
         id: user.id,
         email: user.email,

@@ -9,6 +9,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { formatMarketLabel } from "@/lib/format";
 
 interface SkillChip {
   id: string;
@@ -23,6 +24,7 @@ export interface RecommendedJobCard {
   location: string | null;
   workMode: string;
   level: string;
+  market: "BD" | "GLOBAL";
   source: string;
   role: { id: string; name: string; slug: string } | null;
   matchPct: number;
@@ -34,10 +36,12 @@ export function RecommendationsClient({
   hasSkills,
   targetRole,
   jobs,
+  selectedMarket = "ALL",
 }: {
   hasSkills: boolean;
   targetRole: { id: string; name: string; slug: string } | null;
   jobs: RecommendedJobCard[];
+  selectedMarket?: "ALL" | "BD" | "GLOBAL";
 }) {
   if (!hasSkills) {
     return (
@@ -69,7 +73,15 @@ export function RecommendationsClient({
               : "No jobs have been imported yet."}
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-wrap gap-2">
+          {selectedMarket !== "ALL" && (
+            <Link
+              href="/recommendations"
+              className={buttonVariants({ variant: "default" })}
+            >
+              Show All Markets
+            </Link>
+          )}
           <Link
             href="/jobs"
             className={buttonVariants({ variant: "outline" })}
@@ -83,10 +95,32 @@ export function RecommendationsClient({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Showing top {jobs.length} recommendations
-        {targetRole ? ` for ${targetRole.name}` : " across all roles"}.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          Showing top {jobs.length} recommendations
+          {targetRole ? ` for ${targetRole.name}` : " across all roles"}.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              { id: "ALL", label: "All Markets", href: "/recommendations" },
+              { id: "BD", label: "Bangladesh (BD)", href: "/recommendations?market=BD" },
+              { id: "GLOBAL", label: "Global", href: "/recommendations?market=GLOBAL" },
+            ] as const
+          ).map((tab) => (
+            <Link
+              key={tab.id}
+              href={tab.href}
+              className={buttonVariants({
+                variant: selectedMarket === tab.id ? "default" : "outline",
+                size: "sm",
+              })}
+            >
+              {tab.label}
+            </Link>
+          ))}
+        </div>
+      </div>
 
       <div className="space-y-4">
         {jobs.map((job) => (
@@ -100,6 +134,9 @@ export function RecommendationsClient({
                   >
                     {job.title}
                   </Link>
+                  <Badge variant={job.market === "BD" ? "default" : "outline"}>
+                    {formatMarketLabel(job.market)}
+                  </Badge>
                   {job.source === "sample" && (
                     <Badge variant="outline">Sample</Badge>
                   )}

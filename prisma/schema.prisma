@@ -34,6 +34,11 @@ enum ExperienceLevel {
   UNKNOWN
 }
 
+enum MarketRegion {
+  BD
+  GLOBAL
+}
+
 model User {
   id        String         @id @default(cuid())
   authId    String         @unique
@@ -127,6 +132,7 @@ model Job {
   salaryCurrency String?
   description    String
   postedAt       DateTime?
+  market         MarketRegion    @default(GLOBAL)
   source         String
   sourceUrl      String?
   externalId     String?
@@ -140,6 +146,7 @@ model Job {
   @@unique([source, externalId])
   @@index([roleId])
   @@index([postedAt])
+  @@index([market])
 }
 
 model JobSkill {

@@ -8,8 +8,7 @@ export function AskAssistantFab() {
       href="/assistant"
       className={buttonVariants({
         size: "sm",
-        className:
-          "fixed right-5 bottom-5 z-40 rounded-full shadow-lg",
+        className: "fixed right-5 bottom-5 z-40 rounded-full border shadow-sm",
       })}
     >
       <Bot className="size-4" />
