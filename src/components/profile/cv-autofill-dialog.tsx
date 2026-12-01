@@ -289,6 +289,13 @@ export function CvAutofillDialog({
               </div>
             )}
 
+            {proposal.truncated && (
+              <div className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
+                Showing the first 10 education rows, 20 interests, and 50
+                skills extracted from your CV.
+              </div>
+            )}
+
             <div className="grid gap-4 rounded-lg border p-3 sm:grid-cols-2">
               <div>
                 <h4 className="mb-2 text-xs font-semibold uppercase text-muted-foreground">

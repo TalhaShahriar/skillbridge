@@ -51,7 +51,7 @@ describe("jobs query schema and helpers", () => {
       "Source: Uploaded CSV (admin)"
     );
     expect(formatJobSourceLabel("kaggle:tech")).toBe(
-      "Source: Uploaded CSV (kaggle:tech)"
+      "Source: Imported CSV (kaggle:tech)"
     );
   });
 

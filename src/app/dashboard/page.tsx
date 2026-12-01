@@ -13,6 +13,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { getSourceMeta } from "@/lib/format";
 import { getCachedDashboardData } from "@/server/cache/dashboard";
+import { listRoles } from "@/server/services/catalog";
 import {
   JobsByRoleChart,
   SplitDonutChart,
@@ -50,7 +51,11 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
       : "ALL";
   const activeTab: DashboardTab = isCompare ? "COMPARE" : market;
 
-  const data = await getCachedDashboardData(roleId || undefined, market);
+  const roles = process.env.DATABASE_URL ? await listRoles() : [];
+  const validRoleId =
+    roleId && roles.some((r) => r.id === roleId) ? roleId : undefined;
+
+  const data = await getCachedDashboardData(validRoleId, market);
   const { totals, compare, sources } = data;
   const realSources = sources.filter((s) => !s.fictional);
   const sourceLabelsFor = (m: "BD" | "GLOBAL") => {

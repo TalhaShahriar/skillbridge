@@ -4,11 +4,18 @@ import type {
   Prisma,
   WorkMode,
 } from "@prisma/client";
-import { formatJobSourceLabel } from "@/lib/format";
+import { formatJobSourceLabel, getSourceMeta } from "@/lib/format";
 import { db } from "@/server/db";
 import { scoreJob } from "@/server/services/analysis";
 
 export { formatJobSourceLabel };
+
+export interface JobSourceSummary {
+  source: string;
+  label: string;
+  count: number;
+  fictional: boolean;
+}
 
 export interface ListJobsParams {
   q?: string;
@@ -18,10 +25,6 @@ export interface ListJobsParams {
   level?: ExperienceLevel;
   page?: number;
   pageSize?: number;
-}
-
-export function getDatasetName(): string {
-  return process.env.DATASET_NAME?.trim() || "Job Dataset";
 }
 
 export async function listJobs(params: ListJobsParams) {
@@ -36,7 +39,7 @@ export async function listJobs(params: ListJobsParams) {
       page,
       pageSize,
       totalPages: 1,
-      datasetName: getDatasetName(),
+      sources: [] as JobSourceSummary[],
     };
   }
 
@@ -65,7 +68,7 @@ export async function listJobs(params: ListJobsParams) {
       : {}),
   };
 
-  const [total, rows] = await Promise.all([
+  const [total, rows, sourceGroups] = await Promise.all([
     db.job.count({ where }),
     db.job.findMany({
       where,
@@ -98,7 +101,24 @@ export async function listJobs(params: ListJobsParams) {
         },
       },
     }),
+    db.job.groupBy({
+      by: ["source"],
+      where,
+      _count: { id: true },
+    }),
   ]);
+
+  const sources: JobSourceSummary[] = sourceGroups
+    .map((g) => {
+      const meta = getSourceMeta(g.source);
+      return {
+        source: g.source,
+        label: meta.label,
+        count: g._count.id,
+        fictional: meta.fictional,
+      };
+    })
+    .sort((a, b) => b.count - a.count);
 
   const items = rows.map((row) => ({
     ...row,
@@ -111,7 +131,7 @@ export async function listJobs(params: ListJobsParams) {
     page,
     pageSize,
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    datasetName: getDatasetName(),
+    sources,
   };
 }
 
@@ -161,10 +181,8 @@ export async function getJobWithMatchForUser(
   const job = await getJob(id);
   if (!job) return null;
 
-  const datasetName = getDatasetName();
-
   if (!userId) {
-    return { job, match: null, datasetName };
+    return { job, match: null };
   }
 
   const [userSkills, profile] = await Promise.all([
@@ -199,7 +217,6 @@ export async function getJobWithMatchForUser(
 
   return {
     job,
-    datasetName,
     match: {
       matchPct: scored.matchPct,
       matching: scored.matching

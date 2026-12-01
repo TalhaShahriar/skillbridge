@@ -65,7 +65,6 @@ export function detectCsvColumnMapping(
       location: "Location",
       description: "Job Description",
       level: "Experience",
-      postedAt: "Deadline",
       sourceUrl: "Job Link",
     };
   }
@@ -258,6 +257,18 @@ function getMappedField(
   return row[fallbackKey];
 }
 
+function sanitizeHttpUrl(raw: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+      ? parsed.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function prepareJobRow(
   row: Record<string, unknown>,
   options: {
@@ -343,8 +354,8 @@ export function prepareJobRow(
       ),
       market,
       source,
-      sourceUrl: asNonEmptyString(
-        getMappedField(row, config?.sourceUrl, "sourceUrl")
+      sourceUrl: sanitizeHttpUrl(
+        asNonEmptyString(getMappedField(row, config?.sourceUrl, "sourceUrl"))
       ),
       externalId,
       roleId,
@@ -387,6 +398,7 @@ export async function importJobs(
   };
 
   const accepted: PreparedJob[] = [];
+  const roleCountsForCap: Record<string, number> = {};
 
   for await (const row of rows) {
     summary.read++;
@@ -409,7 +421,7 @@ export async function importJobs(
     }
 
     const roleSlug = prepared.job.roleSlug;
-    const currentRoleCount = summary.perRole[roleSlug] ?? 0;
+    const currentRoleCount = roleCountsForCap[roleSlug] ?? 0;
 
     if (perRoleCap !== undefined && currentRoleCount >= perRoleCap) {
       summary.skippedCapped++;
@@ -417,7 +429,7 @@ export async function importJobs(
     }
 
     accepted.push(prepared.job);
-    summary.perRole[roleSlug] = currentRoleCount + 1;
+    roleCountsForCap[roleSlug] = currentRoleCount + 1;
 
     if (limit !== undefined && accepted.length >= limit) {
       summary.truncated = true;
@@ -426,6 +438,9 @@ export async function importJobs(
   }
 
   const dedupedAccepted = dedupePreparedJobsByExternalId(accepted);
+  for (const job of dedupedAccepted) {
+    summary.perRole[job.roleSlug] = (summary.perRole[job.roleSlug] ?? 0) + 1;
+  }
 
   const CHUNK_SIZE = 50;
   for (let i = 0; i < dedupedAccepted.length; i += CHUNK_SIZE) {

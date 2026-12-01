@@ -1,5 +1,10 @@
 import type { MarketRegion } from "@prisma/client";
-import { FICTIONAL_SOURCES, getSourceMeta } from "@/lib/format";
+import {
+  EXPERIENCE_LABELS,
+  FICTIONAL_SOURCES,
+  getSourceMeta,
+  WORK_MODE_LABELS,
+} from "@/lib/format";
 import { db } from "@/server/db";
 
 export type DashboardMarket = "ALL" | "BD" | "GLOBAL";
@@ -282,14 +287,14 @@ export async function getDashboardData(
 
   const workModeSplit: SplitItem[] = workModeGroups
     .map((g) => ({
-      name: formatEnumLabel(g.workMode),
+      name: WORK_MODE_LABELS[g.workMode] ?? formatEnumLabel(g.workMode),
       value: g._count.id,
     }))
     .sort((a, b) => b.value - a.value);
 
   const levelSplit: SplitItem[] = levelGroups
     .map((g) => ({
-      name: formatEnumLabel(g.level),
+      name: EXPERIENCE_LABELS[g.level] ?? formatEnumLabel(g.level),
       value: g._count.id,
     }))
     .sort((a, b) => b.value - a.value);
@@ -322,10 +327,16 @@ export async function getDashboardData(
   const bdTopSkills = buildRankedSkills(bdSkillGroups, bdScopeCount).slice(0, 10);
   const globalTopSkills = buildRankedSkills(globalSkillGroups, globalScopeCount).slice(0, 10);
   const bdWorkMode: SplitItem[] = bdWorkModeGroups
-    .map((g) => ({ name: formatEnumLabel(g.workMode), value: g._count.id }))
+    .map((g) => ({
+      name: WORK_MODE_LABELS[g.workMode] ?? formatEnumLabel(g.workMode),
+      value: g._count.id,
+    }))
     .sort((a, b) => b.value - a.value);
   const globalWorkMode: SplitItem[] = globalWorkModeGroups
-    .map((g) => ({ name: formatEnumLabel(g.workMode), value: g._count.id }))
+    .map((g) => ({
+      name: WORK_MODE_LABELS[g.workMode] ?? formatEnumLabel(g.workMode),
+      value: g._count.id,
+    }))
     .sort((a, b) => b.value - a.value);
 
   const categoryMap = new Map<string, TopSkillItem[]>();

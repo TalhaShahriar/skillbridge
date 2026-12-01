@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
+import { WORK_MODE_LABELS } from "@/lib/format";
 
 interface AssistantApiResponse {
   status: "ok" | "rejected" | "error" | "confirm_pending";
@@ -171,6 +172,7 @@ function AssistantDataCards({
         workMode: string;
       }[];
       total?: number;
+      browseHref?: string;
     };
     if (!d.items) return null;
     return (
@@ -191,13 +193,20 @@ function AssistantDataCards({
                   {job.title}
                 </Link>
                 <span className="text-muted-foreground">
-                  {[job.company, job.workMode].filter(Boolean).join(" · ")}
+                  {[
+                    job.company,
+                    job.workMode !== "UNKNOWN"
+                      ? (WORK_MODE_LABELS[job.workMode] ?? job.workMode)
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </div>
             </div>
           ))
         )}
-        <Link href="/jobs" className="inline-block underline">
+        <Link href={d.browseHref ?? "/jobs"} className="inline-block underline">
           Browse all jobs ({d.total ?? d.items.length})
         </Link>
       </div>
@@ -276,12 +285,6 @@ export function AssistantChatClient({ isAdmin }: { isAdmin: boolean }) {
         { id: crypto.randomUUID(), role: "user", text: trimmed },
       ]);
       setInput("");
-    } else if (confirmMsgId) {
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === confirmMsgId ? { ...m, confirmHandled: "confirmed" } : m
-        )
-      );
     }
 
     setPending(true);
@@ -316,7 +319,11 @@ export function AssistantChatClient({ isAdmin }: { isAdmin: boolean }) {
       }
 
       setMessages((prev) => [
-        ...prev,
+        ...prev.map((m) =>
+          confirmMsgId && m.id === confirmMsgId && body.status === "ok"
+            ? { ...m, confirmHandled: "confirmed" as const }
+            : m
+        ),
         {
           id: crypto.randomUUID(),
           role: "assistant",

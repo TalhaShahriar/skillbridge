@@ -313,6 +313,37 @@ describe("runAssistant", () => {
         workMode: "REMOTE",
       })
     );
+    expect((res.data as { browseHref?: string }).browseHref).toBe(
+      "/jobs?q=backend&market=BD&workMode=REMOTE"
+    );
+  });
+
+  it("keeps existing skill level when add_skills has no explicit level and reports unknown role in search_jobs", async () => {
+    mockGenerateJson.mockResolvedValue({
+      action: "add_skills",
+      args: { skills: [{ name: "React" }] },
+      reply: "Added React.",
+    });
+    mockAddSkills.mockResolvedValue({
+      added: [],
+      alreadyOwned: [{ skillId: "sk_react", name: "React", level: "ADVANCED", category: "Frontend" }],
+      unrecognized: [],
+    });
+
+    const addRes = await runAssistant(studentUser, "I know React");
+    expect(mockAddSkills).toHaveBeenCalledWith(studentUser.id, [
+      { name: "React", level: "BEGINNER", keepExistingLevel: true },
+    ]);
+    expect(addRes.reply).toContain("Already in your profile: React");
+
+    mockGenerateJson.mockResolvedValue({
+      action: "search_jobs",
+      args: { role: "Astronaut" },
+      reply: "Here are Astronaut jobs.",
+    });
+    mockListJobs.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 10 });
+    const searchRes = await runAssistant(studentUser, "show Astronaut jobs");
+    expect(searchRes.reply).toBe('Role "Astronaut" not recognized — showing all roles.');
   });
 
   it("throws from getConfirmSecret in production when ASSISTANT_SECRET is missing", () => {

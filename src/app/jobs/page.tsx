@@ -42,7 +42,7 @@ async function JobsContent({ searchParams }: JobsPageProps) {
       page={jobsData.page}
       totalPages={jobsData.totalPages}
       pageSize={jobsData.pageSize}
-      datasetName={jobsData.datasetName}
+      sources={jobsData.sources}
       roles={roles}
       initialFilters={{
         q: filters.q ?? "",

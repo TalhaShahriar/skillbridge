@@ -45,21 +45,6 @@ function parseSalaryRangeText(raw: unknown): {
   };
 }
 
-function parseDdMmmYy(raw: unknown): string | undefined {
-  if (typeof raw !== "string" || !raw.trim()) return undefined;
-  const match = raw.trim().match(/^(\d{1,2})-([A-Za-z]{3})-(\d{2,4})$/);
-  if (!match) return raw.trim();
-  const months: Record<string, string> = {
-    jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06",
-    jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12",
-  };
-  const month = months[match[2].toLowerCase()];
-  if (!month) return undefined;
-  const year = match[3].length === 2 ? `20${match[3]}` : match[3];
-  const day = match[1].padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 function extractIdFromUrl(url: unknown): string | undefined {
   if (typeof url !== "string") return undefined;
   const m = url.match(/(?:details\/|[?&]id=)(\d+)/);
@@ -216,7 +201,7 @@ async function main() {
         level: `${exp} ${String(r["Job Title"] ?? "")}`,
         salaryCurrency: "BDT",
         description,
-        postedAt: parseDdMmmYy(r.Deadline),
+        postedAt: null,
         sourceUrl: r["Job Link"],
         externalId: extractIdFromUrl(r["Job Link"]),
       };

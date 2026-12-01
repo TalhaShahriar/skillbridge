@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { apiErrorResponse } from "@/server/lib/api-error";
-import { JobsQuerySchema } from "@/server/schemas";
+import { parseJobsQueryResilient } from "@/server/schemas";
 import { listJobs } from "@/server/services/jobs";
 
 export async function GET(request: NextRequest) {
   try {
     const sp = request.nextUrl.searchParams;
-    const parsed = JobsQuerySchema.parse({
+    const parsed = parseJobsQueryResilient({
       q: sp.get("q") || undefined,
       roleId: sp.get("roleId") || undefined,
       market: sp.get("market") || undefined,

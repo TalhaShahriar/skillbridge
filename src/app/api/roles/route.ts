@@ -1,19 +1,10 @@
 import { NextResponse } from "next/server";
-import { db } from "@/server/db";
 import { apiErrorResponse } from "@/server/lib/api-error";
+import { listRoles } from "@/server/services/catalog";
 
 export async function GET() {
   try {
-    const roles = await db.jobRole.findMany({
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        description: true,
-      },
-      orderBy: { name: "asc" },
-    });
-
+    const roles = await listRoles();
     return NextResponse.json({ roles });
   } catch (error) {
     return apiErrorResponse(error);

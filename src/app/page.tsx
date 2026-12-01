@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowRight, BarChart3, Briefcase, Target } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +11,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { getCachedDashboardData } from "@/server/cache/dashboard";
 
 const CORE_VIEWS = [
   {
@@ -50,6 +52,30 @@ const TRACKED_ROLES = [
   "ML Engineer",
 ];
 
+async function LandingStats() {
+  const { totals } = await getCachedDashboardData(undefined, "ALL");
+  return (
+    <div className="grid max-w-md grid-cols-3 gap-4 border-t pt-5">
+      <div>
+        <p className="text-2xl font-semibold tracking-tight">
+          {totals.skillsTracked}
+        </p>
+        <p className="text-xs text-muted-foreground">Curated skills</p>
+      </div>
+      <div>
+        <p className="text-2xl font-semibold tracking-tight">{totals.roles}</p>
+        <p className="text-xs text-muted-foreground">Career tracks</p>
+      </div>
+      <div>
+        <p className="text-2xl font-semibold tracking-tight">
+          {totals.jobs.toLocaleString()}
+        </p>
+        <p className="text-xs text-muted-foreground">Indexed postings</p>
+      </div>
+    </div>
+  );
+}
+
 export default function Home() {
   return (
     <div className="mx-auto max-w-6xl space-y-16 px-4 py-12 sm:px-6 sm:py-16">
@@ -86,20 +112,26 @@ export default function Home() {
             </Link>
           </div>
 
-          <div className="grid max-w-md grid-cols-3 gap-4 border-t pt-5">
-            <div>
-              <p className="text-2xl font-semibold tracking-tight">185+</p>
-              <p className="text-xs text-muted-foreground">Curated skills</p>
-            </div>
-            <div>
-              <p className="text-2xl font-semibold tracking-tight">9</p>
-              <p className="text-xs text-muted-foreground">Career tracks</p>
-            </div>
-            <div>
-              <p className="text-2xl font-semibold tracking-tight">1,000</p>
-              <p className="text-xs text-muted-foreground">Indexed postings</p>
-            </div>
-          </div>
+          <Suspense
+            fallback={
+              <div className="grid max-w-md grid-cols-3 gap-4 border-t pt-5">
+                <div>
+                  <p className="text-2xl font-semibold tracking-tight">—</p>
+                  <p className="text-xs text-muted-foreground">Curated skills</p>
+                </div>
+                <div>
+                  <p className="text-2xl font-semibold tracking-tight">—</p>
+                  <p className="text-xs text-muted-foreground">Career tracks</p>
+                </div>
+                <div>
+                  <p className="text-2xl font-semibold tracking-tight">—</p>
+                  <p className="text-xs text-muted-foreground">Indexed postings</p>
+                </div>
+              </div>
+            }
+          >
+            <LandingStats />
+          </Suspense>
         </div>
 
         <div className="space-y-3 rounded-xl border bg-muted/20 p-4 sm:p-5">

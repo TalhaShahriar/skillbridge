@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -42,16 +42,40 @@ export function AdminJobsClient({
   const router = useRouter();
   const [jobs, setJobs] = useState<AdminJobRow[]>(initialJobs);
   const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
   const [retagging, setRetagging] = useState(false);
 
-  const filtered = jobs.filter((j) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      j.title.toLowerCase().includes(q) ||
-      (j.company ?? "").toLowerCase().includes(q)
-    );
-  });
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) return;
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await fetch(
+          `/api/admin/jobs?q=${encodeURIComponent(trimmed)}`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) throw new Error("Search failed");
+        const data = (await res.json()) as { jobs: AdminJobRow[] };
+        setJobs(data.jobs);
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          toast.error("Failed to search jobs");
+        }
+      } finally {
+        setSearching(false);
+      }
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  const filtered = jobs;
 
   async function handleRoleChange(jobId: string, roleId: string | null) {
     if (!roleId) return;
@@ -111,12 +135,28 @@ export function AdminJobsClient({
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Input
-          placeholder="Search jobs by title or company..."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="max-w-sm"
-        />
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+          <Input
+            placeholder="Search jobs by title or company..."
+            value={query}
+            onChange={(e) => {
+              const val = e.target.value;
+              setQuery(val);
+              if (!val.trim()) {
+                setJobs(initialJobs);
+                setSearching(false);
+              }
+            }}
+            className="max-w-sm"
+          />
+          <span className="text-xs text-muted-foreground">
+            {searching
+              ? "Searching..."
+              : !query.trim()
+                ? "Showing the newest 100. Search to find older jobs."
+                : `${filtered.length} result${filtered.length === 1 ? "" : "s"}`}
+          </span>
+        </div>
         <Button type="button" onClick={handleRetagAll} disabled={retagging}>
           {retagging ? "Re-tagging..." : "Re-tag all jobs"}
         </Button>

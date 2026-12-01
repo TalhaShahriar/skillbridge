@@ -22,7 +22,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatJobSourceLabel, formatMarketLabel } from "@/lib/format";
+import {
+  EXPERIENCE_LABELS,
+  formatJobSourceLabel,
+  formatMarketLabel,
+  labelsToSelectItems,
+  WORK_MODE_LABELS,
+} from "@/lib/format";
 
 export interface JobListItem {
   id: string;
@@ -50,34 +56,34 @@ const MARKET_OPTIONS = [
 
 const WORK_MODE_OPTIONS = [
   { value: "all", label: "All work modes" },
-  { value: "REMOTE", label: "Remote" },
-  { value: "HYBRID", label: "Hybrid" },
-  { value: "ONSITE", label: "On-site" },
-  { value: "UNKNOWN", label: "Unspecified" },
+  ...labelsToSelectItems(WORK_MODE_LABELS),
 ];
 
 const LEVEL_OPTIONS = [
   { value: "all", label: "All levels" },
-  { value: "INTERN", label: "Intern" },
-  { value: "ENTRY", label: "Entry / Junior" },
-  { value: "MID", label: "Mid-level" },
-  { value: "SENIOR", label: "Senior / Lead" },
-  { value: "UNKNOWN", label: "Unspecified" },
+  ...labelsToSelectItems(EXPERIENCE_LABELS),
 ];
 
-// UNKNOWN is intentionally omitted so cards don't show "Unspecified" noise.
+// UNKNOWN is intentionally omitted so cards don't show "Not specified" noise.
 const WORK_MODE_LABEL: Record<string, string> = {
-  REMOTE: "Remote",
-  HYBRID: "Hybrid",
-  ONSITE: "On-site",
+  REMOTE: WORK_MODE_LABELS.REMOTE,
+  HYBRID: WORK_MODE_LABELS.HYBRID,
+  ONSITE: WORK_MODE_LABELS.ONSITE,
 };
 
 const LEVEL_LABEL: Record<string, string> = {
-  INTERN: "Intern",
-  ENTRY: "Entry / Junior",
-  MID: "Mid-level",
-  SENIOR: "Senior / Lead",
+  INTERN: EXPERIENCE_LABELS.INTERN,
+  ENTRY: EXPERIENCE_LABELS.ENTRY,
+  MID: EXPERIENCE_LABELS.MID,
+  SENIOR: EXPERIENCE_LABELS.SENIOR,
 };
+
+export interface JobSourceOption {
+  source: string;
+  label: string;
+  count: number;
+  fictional: boolean;
+}
 
 export function JobsBrowserClient({
   items,
@@ -85,7 +91,7 @@ export function JobsBrowserClient({
   page,
   totalPages,
   pageSize,
-  datasetName,
+  sources,
   roles,
   initialFilters,
 }: {
@@ -94,7 +100,7 @@ export function JobsBrowserClient({
   page: number;
   totalPages: number;
   pageSize: number;
-  datasetName: string;
+  sources: JobSourceOption[];
   roles: RoleOption[];
   initialFilters: {
     q: string;
@@ -281,8 +287,22 @@ export function JobsBrowserClient({
                 : `Showing ${rangeStart}–${rangeEnd} of ${total} job${total === 1 ? "" : "s"}`}
           </p>
           <p className="text-xs">
-            Source: {datasetName} · {total} posting{total === 1 ? "" : "s"}{" "}
-            {hasFilters ? "match these filters" : "in this dataset"}
+            {(() => {
+              const fictionalCount = sources
+                .filter((s) => s.fictional)
+                .reduce((sum, s) => sum + s.count, 0);
+              const sourceText =
+                sources.length > 0
+                  ? `from ${sources.length} source${sources.length === 1 ? "" : "s"} (${sources.map((s) => `${s.label}: ${s.count}`).join(", ")})`
+                  : hasFilters
+                    ? "match these filters"
+                    : "in this dataset";
+              return `${total} posting${total === 1 ? "" : "s"} ${sourceText}${
+                fictionalCount > 0
+                  ? ` — includes ${fictionalCount} fictional sample posting${fictionalCount === 1 ? "" : "s"}`
+                  : ""
+              }`;
+            })()}
           </p>
         </div>
         {hasFilters && (

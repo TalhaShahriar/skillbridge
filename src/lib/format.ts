@@ -44,7 +44,7 @@ export function getSourceMeta(source: string): SourceMeta {
     label:
       source === "kaggle:upload"
         ? "Uploaded CSV (admin)"
-        : `Uploaded CSV (${source})`,
+        : `Imported CSV (${source})`,
     market: "ALL",
     fictional: false,
   };

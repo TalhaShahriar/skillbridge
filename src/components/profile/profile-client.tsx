@@ -183,7 +183,6 @@ export function ProfileClient({
           education: cleanedEducation,
           experienceLevel,
           interests,
-          targetRoleId: targetRoleId === "none" ? null : targetRoleId,
         }),
       });
       if (!res.ok) {

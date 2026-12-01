@@ -1,3 +1,4 @@
+import { FICTIONAL_SOURCES } from "@/lib/format";
 import { db } from "@/server/db";
 
 export interface RoleSkillInput {
@@ -121,11 +122,15 @@ export function scoreJob(
 export async function demandForRole(
   roleId: string
 ): Promise<Record<string, number>> {
+  const nonFictionalWhere =
+    FICTIONAL_SOURCES.length > 0
+      ? { source: { notIn: FICTIONAL_SOURCES } }
+      : {};
   const [totalJobs, grouped] = await Promise.all([
-    db.job.count({ where: { roleId } }),
+    db.job.count({ where: { roleId, ...nonFictionalWhere } }),
     db.jobSkill.groupBy({
       by: ["skillId"],
-      where: { job: { roleId } },
+      where: { job: { roleId, ...nonFictionalWhere } },
       _count: { skillId: true },
     }),
   ]);
@@ -245,6 +250,9 @@ export async function recommendJobs(
   const candidates = await db.job.findMany({
     where: {
       skills: { some: {} },
+      ...(FICTIONAL_SOURCES.length > 0
+        ? { source: { notIn: FICTIONAL_SOURCES } }
+        : {}),
       ...(roleOnly && profile?.targetRoleId
         ? { roleId: profile.targetRoleId }
         : {}),

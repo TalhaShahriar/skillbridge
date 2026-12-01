@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,17 +40,41 @@ export function AdminUsersClient({
 }) {
   const [users, setUsers] = useState<AdminUserRow[]>(initialUsers);
   const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<AdminUserRow | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const filtered = users.filter((u) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      u.email.toLowerCase().includes(q) ||
-      (u.name ?? "").toLowerCase().includes(q)
-    );
-  });
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) return;
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await fetch(
+          `/api/admin/users?q=${encodeURIComponent(trimmed)}`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) throw new Error("Search failed");
+        const data = (await res.json()) as { users: AdminUserRow[] };
+        setUsers(data.users);
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          toast.error("Failed to search users");
+        }
+      } finally {
+        setSearching(false);
+      }
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  const filtered = users;
 
   async function patchUser(
     userId: string,
@@ -84,12 +108,28 @@ export function AdminUsersClient({
 
   return (
     <div className="space-y-4">
-      <Input
-        placeholder="Search users by email or name..."
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        className="max-w-sm"
-      />
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+        <Input
+          placeholder="Search users by email or name..."
+          value={query}
+          onChange={(e) => {
+            const val = e.target.value;
+            setQuery(val);
+            if (!val.trim()) {
+              setUsers(initialUsers);
+              setSearching(false);
+            }
+          }}
+          className="max-w-sm"
+        />
+        <span className="text-xs text-muted-foreground">
+          {searching
+            ? "Searching..."
+            : !query.trim()
+              ? "Showing the newest 100. Search to find older users."
+              : `${filtered.length} result${filtered.length === 1 ? "" : "s"}`}
+        </span>
+      </div>
 
       <div className="rounded-lg border">
         <Table>

@@ -6,7 +6,7 @@ import {
   GeminiUnavailableError,
   generateJson,
 } from "@/server/lib/gemini";
-import { updateAdminUser } from "@/server/services/admin";
+import { AdminServiceError, updateAdminUser } from "@/server/services/admin";
 import {
   getSkillGapForUser,
   recommendJobs,
@@ -23,6 +23,7 @@ import { listJobs } from "@/server/services/jobs";
 import { redactPII } from "@/server/services/cv";
 import {
   addSkills,
+  ProfileServiceError,
   removeSkills,
   setTargetRole,
 } from "@/server/services/profile";
@@ -200,21 +201,32 @@ async function executeValidatedAction(
         validated.args.skills.map((s) => ({
           name: s.name,
           level: s.level ?? "BEGINNER",
+          ...(s.level === undefined ? { keepExistingLevel: true } : {}),
         }))
       );
-      const addedNames = result.added.map((s) => s.name);
+      const added = result.added ?? [];
+      const alreadyOwned = result.alreadyOwned ?? [];
+      const addedNames = added.map((s) => s.name);
+      const alreadyNames = alreadyOwned.map((s) => s.name);
       const parts: string[] = [];
       if (addedNames.length > 0) {
         parts.push(
           `Added ${addedNames.length} skill${addedNames.length === 1 ? "" : "s"} (${addedNames.join(", ")}).`
         );
-      } else {
+      }
+      if (alreadyNames.length > 0) {
+        parts.push(`Already in your profile: ${alreadyNames.join(", ")}.`);
+      }
+      if (addedNames.length === 0 && alreadyNames.length === 0) {
         parts.push("No skills were added to your profile.");
       }
       if (result.unrecognized.length > 0) {
         parts.push(`Not recognized: ${result.unrecognized.join(", ")}.`);
       }
-      return { reply: parts.join(" "), data: result };
+      return {
+        reply: parts.join(" "),
+        data: result,
+      };
     }
 
     case "remove_skills": {
@@ -275,13 +287,18 @@ async function executeValidatedAction(
 
     case "search_jobs": {
       let roleId: string | undefined;
+      let unknownRole: string | undefined;
       if (validated.args.role) {
         const needle = validated.args.role.trim().toLowerCase();
         const matchedRole = roles.find(
           (r) =>
             r.name.toLowerCase() === needle || r.slug.toLowerCase() === needle
         );
-        roleId = matchedRole?.id;
+        if (matchedRole) {
+          roleId = matchedRole.id;
+        } else {
+          unknownRole = validated.args.role;
+        }
       }
       const jobs = await listJobs({
         q: validated.args.query,
@@ -291,7 +308,19 @@ async function executeValidatedAction(
         page: 1,
         pageSize: 10,
       });
-      return { reply: validated.reply, data: jobs };
+      const browseParams = new URLSearchParams();
+      if (validated.args.query) browseParams.set("q", validated.args.query);
+      if (roleId) browseParams.set("roleId", roleId);
+      if (validated.args.market) browseParams.set("market", validated.args.market);
+      if (validated.args.workMode) {
+        browseParams.set("workMode", validated.args.workMode);
+      }
+      const qs = browseParams.toString();
+      const browseHref = qs ? `/jobs?${qs}` : "/jobs";
+      const reply = unknownRole
+        ? `Role "${unknownRole}" not recognized — showing all roles.`
+        : validated.reply;
+      return { reply, data: { ...jobs, browseHref } };
     }
 
     case "show_skill_gap": {
@@ -339,6 +368,39 @@ async function executeValidatedAction(
   }
 }
 
+async function executeAndLog(
+  user: AssistantRunUser,
+  validated: ValidatedAssistantAction,
+  roles: { id: string; name: string; slug: string }[],
+  trimmed: string
+): Promise<AssistantResult> {
+  try {
+    const exec = await executeValidatedAction(user, validated, roles);
+    const status = exec.status ?? "ok";
+    await logAssistantCall(user.id, trimmed, validated.action, status);
+    return {
+      status,
+      action: validated.action,
+      reply: exec.reply,
+      data: exec.data,
+    };
+  } catch (err) {
+    if (
+      err instanceof ProfileServiceError ||
+      err instanceof AdminServiceError
+    ) {
+      await logAssistantCall(user.id, trimmed, validated.action, "rejected");
+      return {
+        status: "rejected",
+        action: validated.action,
+        reply: err.message,
+        data: null,
+      };
+    }
+    throw err;
+  }
+}
+
 export async function runAssistant(
   user: AssistantRunUser,
   message: string,
@@ -372,7 +434,6 @@ export async function runAssistant(
     lastMinuteCount >= RATE_LIMIT_PER_MIN ||
     lastDayCount >= RATE_LIMIT_PER_DAY
   ) {
-    await logAssistantCall(user.id, trimmed, null, "rejected");
     return {
       status: "rejected",
       action: null,
@@ -425,15 +486,7 @@ export async function runAssistant(
       };
     }
 
-    const exec = await executeValidatedAction(user, validated, roles);
-    const status = exec.status ?? "ok";
-    await logAssistantCall(user.id, trimmed, validated.action, status);
-    return {
-      status,
-      action: validated.action,
-      reply: exec.reply,
-      data: exec.data,
-    };
+    return executeAndLog(user, validated, roles, trimmed);
   }
 
   const profile = await db.profile.findUnique({
@@ -518,14 +571,5 @@ export async function runAssistant(
     };
   }
 
-  const exec = await executeValidatedAction(user, validated, roles);
-  const status = exec.status ?? "ok";
-  await logAssistantCall(user.id, trimmed, validated.action, status);
-
-  return {
-    status,
-    action: validated.action,
-    reply: exec.reply,
-    data: exec.data,
-  };
+  return executeAndLog(user, validated, roles, trimmed);
 }

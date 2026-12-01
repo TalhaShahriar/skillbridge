@@ -1,6 +1,28 @@
 # SkillBridge — Audit Findings & Implementation Plan
 
-_Audit date: 2026-11-30 · Branch: `main` @ `89df523`_
+_Round 1 audit: 2026-11-30 @ `89df523` · Round 2 (final) audit: 2026-12-01 @ `7710cdd`. Full findings are in [AUDIT_REPORT.md](AUDIT_REPORT.md)._
+
+> **Where things stand (2026-12-01)**
+> - **Round 1** (below): 29 of 33 items done. Two are partial: P0-4, followed up as N-6, and P0-8, followed up as N-1. Two were deferred on purpose: P2-2 and P2-13.
+> - **Round 2** (the [last section](#round-2--final-audit-2026-12-01)): 22 new items (N-0 … N-21). **N-0: `npm run build` currently fails locally.** Settle that first.
+> - Lint, typecheck and tests are clean (111 tests).
+
+| Round 1 item | Status | | Round 1 item | Status |
+|---|---|---|---|---|
+| P0-1 Select labels | ✅ | | P1-1 CV apply keeps edits | ✅ |
+| P0-2 `nulls: "last"` | ✅ | | P1-2 Role saves on change | ✅ (see N-9) |
+| P0-3 CV redaction | ✅ | | P1-3 Skill search reset | ✅ |
+| P0-4 Retag keeps CSV skills | ⚠️ code done, data not backfilled → **N-6** | | P1-4 Honest assistant replies | ✅ (search: see N-10) |
+| P0-5 Cache `expire: 0` | ✅ | | P1-5 Market in flows | ✅ |
+| P0-6 Static JSON imports | ✅ | | P1-6 Recommendations edge cases | ✅ |
+| P0-7 "Other" blocked | ✅ | | P1-7 Jobs filter sync | ✅ |
+| P0-8 Source labels | ⚠️ Jobs page left → **N-1** | | P1-8 Auth / nav flow | ✅ |
+| P2-1, 3–12, 14–16 | ✅ | | P1-9 Seed-overwrite note | ✅ |
+| P2-2 Token replay | ⏸ deferred | | P2-13 `"use cache"` | ⏸ deferred |
+
+---
+
+# Round 1 — 2026-11-30 (kept for reference)
 
 ## 0. Baseline
 
@@ -177,3 +199,119 @@ Remaining P2 items (3, 4, 5, 12) are small and can go to whoever finishes first.
    - The assistant reports unrecognized skills honestly.
    - Sample jobs never show the real dataset name.
 4. Do a Vercel preview deploy and test admin "Import sample jobs" (P0-6).
+
+---
+
+# Round 2 — Final audit (2026-12-01)
+
+Baseline at `7710cdd`: `npm run lint` ✅ · `npx tsc --noEmit` ✅ · `npm test` ✅ 14 files / 111 tests · `npm run build` ❌ (N-0).
+Evidence and failure scenarios for each item are in [AUDIT_REPORT.md §3](AUDIT_REPORT.md#3-new-findings). This section covers **how to fix** each one.
+
+## P0 — before the demo
+
+### N-0. Make `npm run build` pass
+1. Clone the repo to a path **without spaces** (for example `I:\sb`), then run `npm ci && npm run build`. Push a branch and check the Vercel preview build as well.
+2. If both pass, the failure is the Windows path with a space. Build from the space-free path locally and leave the code alone.
+3. If either fails, switch Tailwind to the documented PostCSS setup:
+   - `npm i -D @tailwindcss/postcss` and remove `@tailwindcss/turbopack`. This swaps one dev dependency for another; the reason is that the current loader crashes the build.
+   - Add `postcss.config.mjs`: `export default { plugins: { "@tailwindcss/postcss": {} } };`
+   - Delete the `turbopack.rules` block from `next.config.ts`.
+   - Check `npm run dev` and `npm run build`, and confirm the styles still load.
+
+### N-1. Honest source line on `/jobs`
+- In `listJobs` ([jobs.ts](../src/server/services/jobs.ts)), add a `db.job.groupBy({ by: ["source"], where, _count: { id: true } })` to the existing `Promise.all`. Return `sources: { label, count, fictional }[]` built with `getSourceMeta()`, and drop `datasetName`.
+- In [jobs-browser-client.tsx](../src/components/jobs/jobs-browser-client.tsx), replace `Source: {datasetName} · …` with `"{total} postings from {n} sources"` plus a "(includes N fictional sample)" note when needed. Each card already shows its own source label.
+- Remove `getDatasetName()` if nothing else uses it (`getJobWithMatchForUser` returns it but no caller reads it).
+- **Test:** `tests/jobs.test.ts`: `listJobs` returns per-source counts, and the sample source is flagged fictional.
+
+### N-2. Skill search must find exact and short names
+- Create `src/server/services/catalog.ts` with `searchSkills(q)` (this also fixes N-16):
+  1. `exact` = skills whose `name` equals `q` (case-insensitive), or that have an alias equal to `q.toLowerCase()`.
+  2. `prefix` = name `startsWith` q.
+  3. `contains` = the current query.
+  4. Merge in that order, dedupe by id, and take 10.
+- Have `/api/skills` call `searchSkills`, and move the `/api/roles` query into `listRoles()` in the same file.
+- **Test:** with the seed skills, `searchSkills("r")[0].name === "R"` and `searchSkills("go")[0].name === "Go"`.
+
+## P1 — flow, sync, consistency
+
+### N-3. CV autofill on long CVs
+- In `CvGeminiExtractionSchema` ([cv.ts](../src/server/services/cv.ts)), make the fields lenient: `z.string().trim().transform(s => s.slice(0, MAX))` instead of `.max(MAX)`, add `.catch(null)` on `experienceLevel`, and drop invalid array items instead of failing the whole response.
+- In `buildCvProposal`, cap the output: `education.slice(0, 10)`, `interests.slice(0, 20)`, `recognized.slice(0, 50)`.
+- If anything was dropped, show a "Showing the first N items" note in the dialog.
+- **Test:** a 28-character `year` keeps the education row (truncated); 25 interests become 20.
+
+### N-4. Don't downgrade skill levels from the Assistant
+- Make `addSkills(userId, items, { keepExistingLevel?: boolean })`. When it's true, use `update: {}` for rows that already exist.
+- In `run.ts` `add_skills`, pass `keepExistingLevel: true` when Gemini didn't give a `level`. Pass `level` only when it's explicit.
+- Change the reply to list "Already in your profile: React" separately from "Added".
+- **Test:** an existing ADVANCED React stays ADVANCED after `add_skills` with no level.
+
+### N-5. Same data base as the dashboard
+- Add `source: { notIn: FICTIONAL_SOURCES }` to both queries in `demandForRole`.
+- In `recommendJobs`, exclude fictional sources too, or keep them but rank them after real jobs. **Team decision.** Recommended: exclude, to match the dashboard.
+- **Test:** `demandForRole` ignores `source: "sample"` jobs (mock `db`).
+
+### N-6. Backfill `rawSkills` before anyone presses Retag
+- Re-run the CLI imports, which upsert and fill `rawSkills`: `npm run import:jobs -- --bd-2026`, `-- --bd-2025`, `-- --global-2026` (and `-- --sample` if used).
+- Add a line to the README "Data import" section saying Retag is safe only after a re-import that ran on migration `20261130043125` or later.
+- Optional: show a warning in Admin → Jobs when `count(rawSkills IS NULL AND source <> 'sample') > 0`.
+
+### N-7. Server-side admin search
+- In `admin-jobs-client.tsx` and `admin-users-client.tsx`, debounce the search box (300 ms) and fetch `/api/admin/jobs?q=` or `/api/admin/users?q=` to replace the rows. Keep `initialJobs` as the empty-query state.
+- Show "Showing the newest 100. Search to find older jobs."
+
+### N-8. One set of enum labels
+- Use `WORK_MODE_LABELS` and `EXPERIENCE_LABELS` from `src/lib/format.ts` everywhere:
+  - In `dashboard.ts`, replace `formatEnumLabel(g.workMode)` and `formatEnumLabel(g.level)` with the maps.
+  - In `jobs-browser-client.tsx`, build the option lists and card labels from the maps. Keep hiding `UNKNOWN` on cards.
+  - In `assistant-chat-client.tsx`, use `WORK_MODE_LABELS[job.workMode]`.
+- Pick one wording as a team (for example "On-site", "Entry", "Senior", "Not specified") and edit only `format.ts`.
+
+### N-9. Stop re-sending the target role from "Save profile"
+- In `profile-client.tsx` `handleSaveProfile`, remove `targetRoleId` from the request body. The role is already saved on change.
+
+### N-10. Assistant job search links and replies
+- In `run.ts` `search_jobs`, return `data.browseHref = "/jobs?" + URLSearchParams({ q, roleId, market, workMode })` (drop empty values). Use it for the "Browse all jobs" link.
+- If `args.role` was given but didn't match, build the reply on the server: `Role "X" not recognized — showing all roles.`
+- **Test:** an unknown role gives a server-built reply, and `browseHref` includes `market=BD`.
+
+## P2 — after submission (or whoever finishes first)
+
+| # | Fix (one line) |
+|---|---|
+| N-11 | Validate the import `source` against `^[a-z0-9:_-]{1,40}$`, and reject `SOURCE_REGISTRY` keys (or force their registry `market`) |
+| N-12 | Change the `getSourceMeta` fallback label to `Imported CSV (${source})`, or add `kaggle:jobs` to the registry |
+| N-13 | BD-2025: set `postedAt: null` instead of the deadline in `scripts/import-jobs.ts` and the `"Job Title"` mapping in `detectCsvColumnMapping` |
+| N-14 | Skip `logAssistantCall` for rate-limit rejections, or count only `status != "rejected"` in the limiter |
+| N-15 | Dashboard: ignore a `roleId` that isn't in `roles` before calling `getCachedDashboardData` |
+| N-16 | Covered by N-2 (`services/catalog.ts`) |
+| N-17 | `/api/jobs`: use `parseJobsQueryResilient` |
+| N-18 | Assistant confirm: set `confirmHandled` only after a successful response. In `runAssistant`, catch `ProfileServiceError`/`AdminServiceError`, log the call, and return `rejected` with the message |
+| N-19 | Landing page: take the stats from `getCachedDashboardData().totals` instead of the hardcoded "1,000" and "9" |
+| N-20 | `prepareJobRow`: keep `sourceUrl` only if it parses with the `http:`/`https:` protocol |
+| N-21 | Count `perRole` after dedupe. Optionally wrap the last-admin guard and update in `db.$transaction` |
+
+## Workstreams (4 people, about 1 day)
+
+| Workstream | Owner | Items |
+|---|---|---|
+| **A. Build & deploy** | whoever owns Vercel | N-0 (first!), then N-6 re-import on the deployed DB |
+| **B. Data honesty & catalog** | Backend | N-1, N-2/N-16, N-5, N-19 |
+| **C. Profile / CV / Assistant** | Frontend 2 | N-3, N-4, N-9, N-10, N-18 |
+| **D. Admin & consistency** | Frontend 1 | N-7, N-8, N-11, N-12, N-15, N-17 |
+
+Order: N-0 → P0 → P1 → P2. None of the Round 2 items needs a schema migration.
+
+## Definition of done (Round 2)
+
+1. `npm run lint && npx tsc --noEmit && npm test` pass, including the new tests listed above.
+2. `npm run build` passes locally **and** on a Vercel preview.
+3. Manual checks:
+   - `/jobs` shows the source breakdown, not `DATASET_NAME`.
+   - Profile → typing "R" offers **R** first.
+   - The Assistant line "I know React" keeps your React level.
+   - Uploading a long CV and clicking "Save selected" succeeds.
+   - Admin → Jobs search finds a job older than the newest 100.
+   - Work-mode and level labels read the same on Dashboard, Jobs and Assistant.
+   - Admin → Retag all leaves the dashboard top-skills counts unchanged (after the N-6 re-import).

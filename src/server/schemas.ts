@@ -32,6 +32,7 @@ export const AddSkillItemSchema = z
     skillId: z.string().min(1).optional(),
     name: z.string().trim().min(1).max(80).optional(),
     level: SkillLevelSchema.default("BEGINNER"),
+    keepExistingLevel: z.boolean().optional(),
   })
   .refine((v) => Boolean(v.skillId || v.name), {
     message: "Either skillId or name is required",

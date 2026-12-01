@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CvGeminiExtractionSchema,
   detectCvFileType,
   MAX_CV_TEXT_CHARS,
   normalizeExtractedSkills,
@@ -141,5 +142,29 @@ describe("detectCvFileType", () => {
 
     const badBytes = new Uint8Array([0x00, 0x01, 0x02, 0x03]);
     expect(detectCvFileType(badBytes, "application/pdf", "fake.pdf")).toBeNull();
+  });
+});
+
+describe("CvGeminiExtractionSchema", () => {
+  it("truncates long year values and drops invalid items without failing the whole extraction", () => {
+    const parsed = CvGeminiExtractionSchema.parse({
+      education: [
+        {
+          degree: "BSc in Computer Science",
+          institution: "Example University",
+          year: "September 2019 – August 2023",
+        },
+        { degree: "", institution: "Broken" },
+      ],
+      experienceLevel: "UNKNOWN_ENUM_VALUE",
+      interests: Array.from({ length: 25 }, (_, i) => `Interest ${i + 1}`),
+      skills: [{ name: "React", level: "INVALID" }, { name: "" }],
+    });
+
+    expect(parsed.education).toHaveLength(1);
+    expect(parsed.education[0].year).toHaveLength(20);
+    expect(parsed.experienceLevel).toBeNull();
+    expect(parsed.interests).toHaveLength(25);
+    expect(parsed.skills).toEqual([{ name: "React", level: null }]);
   });
 });

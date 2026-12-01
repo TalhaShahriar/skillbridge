@@ -1,6 +1,7 @@
 import { parse } from "csv-parse/sync";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { SOURCE_REGISTRY } from "@/lib/format";
 import importConfig from "@/../data/seed/import-config.json";
 import sampleJobs from "@/../data/seed/sample-jobs.json";
 import { requireAdmin } from "@/server/auth";
@@ -46,6 +47,18 @@ export async function POST(request: Request) {
         typeof sourceRaw === "string" && sourceRaw.trim()
           ? sourceRaw.trim()
           : "kaggle:upload";
+      if (!/^[a-z0-9:_-]{1,40}$/i.test(source)) {
+        throw new AdminServiceError(
+          "Source label must be 1–40 characters (letters, numbers, :, _, -)",
+          400
+        );
+      }
+      if (source in SOURCE_REGISTRY) {
+        throw new AdminServiceError(
+          `Source "${source}" is a reserved built-in dataset key`,
+          400
+        );
+      }
       const market =
         typeof marketRaw === "string" && marketRaw.toUpperCase() === "BD"
           ? "BD"

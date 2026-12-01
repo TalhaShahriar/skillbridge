@@ -37,10 +37,13 @@ export function resolveSkillAdditions(
   normalizeName: (term: string) => string | null,
   validSkillIds: Set<string>
 ): {
-  resolved: { skillId: string; level: SkillLevelInput }[];
+  resolved: { skillId: string; level: SkillLevelInput; keepExistingLevel?: boolean }[];
   unrecognized: string[];
 } {
-  const bySkillId = new Map<string, SkillLevelInput>();
+  const bySkillId = new Map<
+    string,
+    { level: SkillLevelInput; keepExistingLevel?: boolean }
+  >();
   const unrecognized: string[] = [];
 
   for (const item of items) {
@@ -60,13 +63,17 @@ export function resolveSkillAdditions(
       continue;
     }
 
-    bySkillId.set(targetSkillId, item.level);
+    bySkillId.set(targetSkillId, {
+      level: item.level,
+      keepExistingLevel: item.keepExistingLevel,
+    });
   }
 
   return {
-    resolved: Array.from(bySkillId.entries()).map(([skillId, level]) => ({
+    resolved: Array.from(bySkillId.entries()).map(([skillId, val]) => ({
       skillId,
-      level,
+      level: val.level,
+      keepExistingLevel: val.keepExistingLevel,
     })),
     unrecognized,
   };
@@ -194,7 +201,11 @@ export async function listUserSkills(userId: string) {
   }));
 }
 
-export async function addSkills(userId: string, rawItems: unknown) {
+export async function addSkills(
+  userId: string,
+  rawItems: unknown,
+  options?: { keepExistingLevel?: boolean }
+) {
   const items = z.array(AddSkillItemSchema).min(1).max(50).parse(rawItems);
   const [matcher, allSkills] = await Promise.all([
     getSkillMatcher(),
@@ -209,8 +220,17 @@ export async function addSkills(userId: string, rawItems: unknown) {
   );
 
   if (resolved.length === 0) {
-    return { added: [], unrecognized };
+    return { added: [], alreadyOwned: [], unrecognized };
   }
+
+  const existingRows = await db.userSkill.findMany({
+    where: {
+      userId,
+      skillId: { in: resolved.map((r) => r.skillId) },
+    },
+    select: { skillId: true },
+  });
+  const existingSet = new Set(existingRows.map((r) => r.skillId));
 
   const upserted = await db.$transaction(
     resolved.map((item) =>
@@ -223,9 +243,12 @@ export async function addSkills(userId: string, rawItems: unknown) {
           skillId: item.skillId,
           level: item.level,
         },
-        update: {
-          level: item.level,
-        },
+        update:
+          options?.keepExistingLevel || item.keepExistingLevel
+            ? {}
+            : {
+              level: item.level,
+            },
         include: {
           skill: {
             select: { id: true, name: true, category: true },
@@ -235,13 +258,34 @@ export async function addSkills(userId: string, rawItems: unknown) {
     )
   );
 
+  const mapped = upserted.map((r) => ({
+    skillId: r.skillId,
+    level: r.level,
+    name: r.skill.name,
+    category: r.skill.category,
+  }));
+
+  const keptSkillIds = new Set(
+    resolved
+      .filter((r) => options?.keepExistingLevel || r.keepExistingLevel)
+      .map((r) => r.skillId)
+  );
+
+  if (keptSkillIds.size > 0) {
+    return {
+      added: mapped.filter(
+        (m) => !keptSkillIds.has(m.skillId) || !existingSet.has(m.skillId)
+      ),
+      alreadyOwned: mapped.filter(
+        (m) => keptSkillIds.has(m.skillId) && existingSet.has(m.skillId)
+      ),
+      unrecognized,
+    };
+  }
+
   return {
-    added: upserted.map((r) => ({
-      skillId: r.skillId,
-      level: r.level,
-      name: r.skill.name,
-      category: r.skill.category,
-    })),
+    added: mapped,
+    alreadyOwned: [],
     unrecognized,
   };
 }

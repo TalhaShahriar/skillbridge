@@ -15,32 +15,64 @@ export const MAX_CV_BYTES = 2 * 1024 * 1024; // 2 MB
 export const MIN_CV_TEXT_CHARS = 200;
 export const MAX_CV_TEXT_CHARS = 12_000;
 
+const EducationItemLenientSchema = z
+  .object({
+    degree: z.string().trim().min(1),
+    institution: z.string().trim().min(1),
+    year: z.string().trim().nullable().optional(),
+  })
+  .transform((e) => ({
+    degree: e.degree.slice(0, 120),
+    institution: e.institution.slice(0, 160),
+    year: e.year ? e.year.slice(0, 20) : null,
+  }));
+
 export const CvGeminiExtractionSchema = z.object({
   education: z
-    .array(
-      z.object({
-        degree: z.string().trim().min(1).max(120),
-        institution: z.string().trim().min(1).max(160),
-        year: z.string().trim().max(20).nullable().optional(),
-      })
-    )
-    .default([]),
+    .array(z.unknown())
+    .default([])
+    .transform((arr) =>
+      arr
+        .map((item) => EducationItemLenientSchema.safeParse(item))
+        .filter((r) => r.success)
+        .map((r) => r.data)
+    ),
   experienceLevel: z
     .enum(["INTERN", "ENTRY", "MID", "SENIOR"])
     .nullable()
-    .default(null),
-  interests: z.array(z.string().trim().min(1).max(60)).default([]),
+    .catch(null),
+  interests: z
+    .array(z.unknown())
+    .default([])
+    .transform((arr) =>
+      arr
+        .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+        .map((v) => v.trim().slice(0, 60))
+    ),
   skills: z
-    .array(
-      z.object({
-        name: z.string().trim().min(1).max(80),
-        level: z
-          .enum(["BEGINNER", "INTERMEDIATE", "ADVANCED"])
-          .nullable()
-          .optional(),
-      })
-    )
-    .default([]),
+    .array(z.unknown())
+    .default([])
+    .transform((arr) =>
+      arr
+        .map((item) =>
+          z
+            .object({
+              name: z.string().trim().min(1),
+              level: z
+                .enum(["BEGINNER", "INTERMEDIATE", "ADVANCED"])
+                .nullable()
+                .catch(null)
+                .optional(),
+            })
+            .transform((s) => ({
+              name: s.name.slice(0, 80),
+              level: s.level ?? null,
+            }))
+            .safeParse(item)
+        )
+        .filter((r) => r.success)
+        .map((r) => r.data)
+    ),
 });
 
 export type CvGeminiExtraction = z.infer<typeof CvGeminiExtractionSchema>;
@@ -54,6 +86,7 @@ export interface CvRecognizedSkill {
 
 export interface CvProposal {
   fallback: boolean;
+  truncated?: boolean;
   education: EducationItem[];
   experienceLevel: "INTERN" | "ENTRY" | "MID" | "SENIOR" | null;
   interests: string[];
@@ -293,16 +326,22 @@ export async function buildCvProposal(rawText: string): Promise<CvProposal> {
       skillMetaById
     );
 
+    const truncated =
+      extracted.education.length > 10 ||
+      extracted.interests.length > 20 ||
+      recognized.length > 50;
+
     return {
       fallback: false,
-      education: extracted.education.map((e) => ({
+      truncated,
+      education: extracted.education.slice(0, 10).map((e) => ({
         degree: e.degree,
         institution: e.institution,
         year: e.year ?? "",
       })),
       experienceLevel: extracted.experienceLevel,
-      interests: extracted.interests,
-      recognized,
+      interests: extracted.interests.slice(0, 20),
+      recognized: recognized.slice(0, 50),
       unrecognized,
     };
   } catch (err) {
@@ -326,10 +365,11 @@ export async function buildCvProposal(rawText: string): Promise<CvProposal> {
 
     return {
       fallback: true,
+      truncated: recognized.length > 50,
       education: [],
       experienceLevel: null,
       interests: [],
-      recognized,
+      recognized: recognized.slice(0, 50),
       unrecognized: [],
     };
   }
